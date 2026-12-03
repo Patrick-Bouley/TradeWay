@@ -19,8 +19,8 @@ const TabLayout = () => {
       />
 
       <Tabs.Screen
-        name="chats"
-        options={{ title: "Chats" }}
+        name="Conversations"
+        options={{ title: "Conversations" }}
       />
 
       <Tabs.Screen

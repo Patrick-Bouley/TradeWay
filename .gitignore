@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# personal secret
+ref_ignore/
