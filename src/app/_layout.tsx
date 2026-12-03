@@ -13,6 +13,33 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 
+// Our shared theme constants and context.
+import { Fonts } from "../constants/theme";
+import { ThemeProvider, useTheme } from "../context/ThemeContext";
+
+// This handles the colours of the Root Stack headers.
+// It needs to be inside ThemeProvider to access useTheme().
+const ThemedStack = () => {
+  const { colors } = useTheme();
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: colors.background,
+        },
+        headerTintColor: colors.text,
+        headerTitleStyle: {
+          fontFamily: Fonts.headingSemiBold,
+        },
+      }}
+    >
+      {/* Hide the extra header above the main tabs. */}
+      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+    </Stack>
+  );
+};
+
 export default function RootLayout() {
   // Load all shared fonts before displaying the app.
   const [fontsLoaded] = useFonts({
@@ -31,8 +58,8 @@ export default function RootLayout() {
   }
 
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-    </Stack>
+    <ThemeProvider>
+      <ThemedStack />
+    </ThemeProvider>
   );
 }

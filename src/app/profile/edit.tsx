@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useTheme } from "../../context/ThemeContext";
 
 import {
   BorderRadius,
@@ -23,8 +24,8 @@ import {
 const EditProfile = () => {
   const router = useRouter();
 
-  // Use Light Mode until ThemeContext is implemented.
-  const colors = Colors.light;
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
 
   // Temporary profile information until Supabase is connected.
   const [displayName, setDisplayName] = useState("Maya Lin");
@@ -136,10 +137,11 @@ const EditProfile = () => {
 
 export default EditProfile;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: typeof Colors.light) =>
+  StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.light.background,
+    backgroundColor: colors.background,
   },
 
   content: {
@@ -149,7 +151,7 @@ const styles = StyleSheet.create({
 
   // Profile picture
   photoCard: {
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     borderRadius: BorderRadius.card,
     padding: Spacing.large,
     alignItems: "center",
@@ -161,8 +163,8 @@ const styles = StyleSheet.create({
     height: 84,
     borderRadius: 42,
     borderWidth: 1,
-    borderColor: Colors.light.outline,
-    backgroundColor: Colors.light.primaryContainer,
+    borderColor: colors.outline,
+    backgroundColor: colors.primaryContainer,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: Spacing.medium,
@@ -172,7 +174,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.small,
-    backgroundColor: Colors.light.primaryContainer,
+    backgroundColor: colors.primaryContainer,
     paddingHorizontal: Spacing.large,
     paddingVertical: Spacing.small,
     borderRadius: BorderRadius.button,
@@ -181,12 +183,12 @@ const styles = StyleSheet.create({
   photoButtonText: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.secondary,
-    color: Colors.light.primary,
+    color: colors.primary,
   },
 
   // Form fields
   formCard: {
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     borderRadius: BorderRadius.card,
     padding: Spacing.large,
     marginBottom: Spacing.medium,
@@ -195,25 +197,25 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.body,
-    color: Colors.light.text,
+    color: colors.text,
     marginBottom: Spacing.small,
   },
 
   input: {
-    backgroundColor: Colors.light.background,
+    backgroundColor: colors.background,
     borderRadius: BorderRadius.input,
     minHeight: ControlHeight,
     paddingHorizontal: Spacing.medium,
     marginBottom: Spacing.medium,
     fontFamily: Fonts.body,
     fontSize: FontSizes.body,
-    color: Colors.light.text,
+    color: colors.text,
   },
 
   helperText: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
     marginBottom: Spacing.medium,
   },
 
@@ -232,13 +234,13 @@ const styles = StyleSheet.create({
   characterCount: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
     textAlign: "right",
   },
 
   // Action buttons
   saveButton: {
-    backgroundColor: Colors.light.primary,
+    backgroundColor: colors.primary,
     minHeight: ControlHeight,
     borderRadius: BorderRadius.button,
     flexDirection: "row",
@@ -251,11 +253,11 @@ const styles = StyleSheet.create({
   saveButtonText: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.button,
-    color: Colors.light.onPrimary,
+    color: colors.onPrimary,
   },
 
   cancelButton: {
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     minHeight: ControlHeight,
     borderRadius: BorderRadius.button,
     alignItems: "center",
@@ -265,6 +267,6 @@ const styles = StyleSheet.create({
   cancelButtonText: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.button,
-    color: Colors.light.primary,
+    color: colors.primary,
   },
 });

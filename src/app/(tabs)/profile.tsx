@@ -1,13 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useTheme } from "../../context/ThemeContext";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { BorderRadius, Colors, Fonts, FontSizes, Spacing,} from "../../constants/theme";
 
 const Profile = () => {
   const router = useRouter();
 
-  // Light Mode for now. ThemeContext will handle this later.
-  const colors = Colors.light;
+const { colors } = useTheme();
+const styles = createStyles(colors);
 
   // Placeholder data until we connect the user profile to Supabase.
   const displayName = "Maya Lin";
@@ -158,10 +159,11 @@ const Profile = () => {
 export default Profile;
 
 // All colours and measurements come from our theme constants.
-const styles = StyleSheet.create({
+const createStyles = (colors: typeof Colors.light) =>
+  StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.light.background,
+    backgroundColor: colors.background,
   },
   content: {
     padding: Spacing.large,
@@ -182,11 +184,11 @@ const styles = StyleSheet.create({
   brandText: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.cardTitle,
-    color: Colors.light.text,
+    color: colors.text,
   },
   // Profile information
   profileCard: {
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     borderRadius: BorderRadius.card,
     padding: Spacing.large,
     alignItems: "center",
@@ -196,9 +198,9 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: Colors.light.primaryContainer,
+    backgroundColor: colors.primaryContainer,
     borderWidth: 1,
-    borderColor: Colors.light.outline,
+    borderColor: colors.outline,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: Spacing.medium,
@@ -210,7 +212,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: Colors.light.primary,
+    backgroundColor: colors.primary,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -221,12 +223,12 @@ const styles = StyleSheet.create({
   displayName: {
     fontFamily: Fonts.headingBold,
     fontSize: FontSizes.cardTitle,
-    color: Colors.light.text,
+    color: colors.text,
   },
   username: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
     marginTop: 2,
   },
   locationRow: {
@@ -238,19 +240,19 @@ const styles = StyleSheet.create({
   secondaryText: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
   },
   bio: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
     textAlign: "center",
     lineHeight: 18,
     marginTop: Spacing.small,
     marginBottom: Spacing.medium,
   },
   editButton: {
-    backgroundColor: Colors.light.primary,
+    backgroundColor: colors.primary,
     borderRadius: BorderRadius.button,
     minHeight: 40,
     width: "100%",
@@ -262,11 +264,11 @@ const styles = StyleSheet.create({
   editButtonText: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.button,
-    color: Colors.light.onPrimary,
+    color: colors.onPrimary,
   },
   // Activity Summary
   activityCard: {
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     borderRadius: BorderRadius.card,
     padding: Spacing.medium,
     marginBottom: Spacing.medium,
@@ -285,11 +287,11 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.body,
-    color: Colors.light.text,
+    color: colors.text,
   },
   summaryRow: {
     flexDirection: "row",
-    backgroundColor: Colors.light.background,
+    backgroundColor: colors.background,
     borderRadius: BorderRadius.input,
     paddingVertical: Spacing.medium,
   },
@@ -300,18 +302,18 @@ const styles = StyleSheet.create({
   summaryNumber: {
     fontFamily: Fonts.headingBold,
     fontSize: FontSizes.cardTitle,
-    color: Colors.light.primary,
+    color: colors.primary,
   },
   summaryLabel: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.secondary,
-    color: Colors.light.secondaryText,
+    color: colors.secondaryText,
   },
   // My Listings and Saved Listings
   menuCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.light.surface,
+    backgroundColor: colors.surface,
     borderRadius: BorderRadius.card,
     padding: Spacing.medium,
     marginBottom: Spacing.medium,
@@ -322,7 +324,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: Colors.light.surfaceVariant,
+    backgroundColor: colors.surfaceVariant,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -333,13 +335,13 @@ const styles = StyleSheet.create({
   menuTitle: {
     fontFamily: Fonts.headingSemiBold,
     fontSize: FontSizes.body,
-    color: Colors.light.text,
+    color: colors.text,
   },
   menuBadge: {
     fontFamily: Fonts.body,
     fontSize: 10,
-    color: Colors.light.primary,
-    backgroundColor: Colors.light.primaryContainer,
+    color: colors.primary,
+    backgroundColor: colors.primaryContainer,
     paddingHorizontal: Spacing.small,
     paddingVertical: 4,
     borderRadius: BorderRadius.button,
