@@ -1,12 +1,14 @@
 import { useRouter } from "expo-router";
-import { Text, View } from "react-native";
+import { Button, View } from "react-native";
 
-export default function Home() {
+const Home = () => {
   const router = useRouter();
 
   return (
-   <View>
-    <Text>Temp Home Page</Text>
-   </View>
+    <View style={{ flex: 1, justifyContent: "center" }}>
+      <Button title="Test Sign In" onPress={() => router.push("/sign-in")} />
+    </View>
   );
-}
+};
+
+export default Home;
