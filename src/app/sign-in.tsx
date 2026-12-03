@@ -43,9 +43,10 @@ const SignIn = () => {
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
+    mode: "onChange",
     defaultValues: {
       email: "",
       password: "",
@@ -124,12 +125,17 @@ const SignIn = () => {
             <Text style={styles.errorText}>{errors.password.message}</Text>
           )}
 
-          {/* Validate the form when Sign In is pressed. */}
+          {/* Only allow Sign In when the form is valid. */}
           <Pressable
-            style={styles.button}
+            style={[styles.button, !isValid && styles.disabledButton]}
             onPress={() => handleSubmit(onSubmit)()}
+            disabled={!isValid}
           >
-            <Text style={styles.buttonText}>Sign In</Text>
+            <Text
+              style={[styles.buttonText, !isValid && styles.disabledButtonText]}
+            >
+              Sign In
+            </Text>
           </Pressable>
         </View>
 
@@ -224,6 +230,16 @@ const createStyles = (colors: typeof Colors.light) =>
       fontFamily: Fonts.headingSemiBold,
       fontSize: FontSizes.button,
       color: colors.onPrimary,
+    },
+
+    // Appearance of the button when the form is invalid.
+    disabledButton: {
+      backgroundColor: colors.outline,
+      opacity: 0.6,
+    },
+
+    disabledButtonText: {
+      color: colors.secondaryText,
     },
 
     bottomRow: {

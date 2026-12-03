@@ -61,9 +61,10 @@ const SignUp = () => {
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, isValid },
   } = useForm<SignUpValues>({
     resolver: zodResolver(signUpSchema),
+    mode: "onChange",
     defaultValues: {
       displayName: "",
       username: "",
@@ -218,11 +219,17 @@ const SignUp = () => {
             </Text>
           )}
 
+          {/* Only allow account creation when all fields are valid. */}
           <Pressable
-            style={styles.button}
+            style={[styles.button, !isValid && styles.disabledButton]}
             onPress={() => handleSubmit(onSubmit)()}
+            disabled={!isValid}
           >
-            <Text style={styles.buttonText}>Create Account</Text>
+            <Text
+              style={[styles.buttonText, !isValid && styles.disabledButtonText]}
+            >
+              Create Account
+            </Text>
           </Pressable>
         </View>
 
@@ -317,6 +324,16 @@ const createStyles = (colors: typeof Colors.light) =>
       fontFamily: Fonts.headingSemiBold,
       fontSize: FontSizes.button,
       color: colors.onPrimary,
+    },
+
+    // Appearance of the button when the form is invalid.
+    disabledButton: {
+      backgroundColor: colors.outline,
+      opacity: 0.6,
+    },
+
+    disabledButtonText: {
+      color: colors.secondaryText,
     },
 
     bottomRow: {
