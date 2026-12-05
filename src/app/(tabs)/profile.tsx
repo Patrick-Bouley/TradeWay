@@ -1,25 +1,128 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import {
+  BorderRadius,
+  Colors,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "../../constants/theme";
+
+import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { BorderRadius, Colors, Fonts, FontSizes, Spacing,} from "../../constants/theme";
+import { supabase } from "../../lib/supabase";
+
+// Information we retrieve from the profiles table.
+type ProfileData = {
+  id: string;
+  username: string;
+  display_name: string;
+  location: string | null;
+  bio: string | null;
+  avatar_url: string | null;
+};
 
 const Profile = () => {
   const router = useRouter();
 
-const { colors } = useTheme();
-const styles = createStyles(colors);
+  // Get the signed-in user and the selected theme.
+  const { user } = useAuth();
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
 
-  // Placeholder data until we connect the user profile to Supabase.
-  const displayName = "Maya Lin";
-  const username = "@mayalin_trades";
-  const location = "Brooklyn, NY";
-  const bio =
-    "Vintage book collector, mid century decor enthusiast, and weekend plant propagator. Always happy to bundle!";
+  // Store the profile information retrieved from Supabase.
+  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
+  // Load the current user's profile whenever this screen is opened.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const loadProfile = async () => {
+        if (!user) {
+          setProfile(null);
+          setLoading(false);
+          return;
+        }
+
+        setLoading(true);
+        setErrorMessage("");
+
+        // Retrieve only the profile matching the signed-in user's ID.
+        const { data, error } = await supabase
+          .from("profiles")
+          .select("id, username, display_name, location, bio, avatar_url")
+          .eq("id", user.id)
+          .single();
+
+        // Ignore the result if this screen is no longer active.
+        if (!active) return;
+
+        if (error) {
+          console.log("Error loading profile:", error.message);
+          setErrorMessage("Unable to load your profile.");
+          setProfile(null);
+        } else {
+          setProfile(data);
+        }
+
+        setLoading(false);
+      };
+
+      loadProfile();
+
+      // Avoid updating the screen after navigating away.
+      return () => {
+        active = false;
+      };
+    }, [user?.id]),
+  );
+
+  // Display the saved information or a fallback for empty fields.
+  const displayName = profile?.display_name || "No display name";
+  const username = profile?.username ? `@${profile.username}` : "";
+  const location = profile?.location || "No location added yet";
+  const bio = profile?.bio || "No bio added yet";
+
+  // These will be connected when listing data is ready.
   const activeListings = 0;
   const soldListings = 0;
   const savedListings = 0;
+
+  // Show a loading indicator while Supabase retrieves the profile.
+  if (loading) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.secondaryText}>Loading profile...</Text>
+      </View>
+    );
+  }
+
+  // Show an error instead of displaying incorrect placeholder data.
+  if (errorMessage) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <Text style={styles.errorText}>{errorMessage}</Text>
+        <Text style={styles.secondaryText}>
+          Return to this tab to try loading again.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -161,189 +264,202 @@ export default Profile;
 // All colours and measurements come from our theme constants.
 const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: Spacing.large,
-    paddingBottom: Spacing.section,
-  },
-  // Header (This might be temp till we make an actual header/navbar component)
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: Spacing.large,
-  },
-  brand: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.small,
-  },
-  brandText: {
-    fontFamily: Fonts.headingSemiBold,
-    fontSize: FontSizes.cardTitle,
-    color: colors.text,
-  },
-  // Profile information
-  profileCard: {
-    backgroundColor: colors.surface,
-    borderRadius: BorderRadius.card,
-    padding: Spacing.large,
-    alignItems: "center",
-    marginBottom: Spacing.medium,
-  },
-  avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.primaryContainer,
-    borderWidth: 1,
-    borderColor: colors.outline,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: Spacing.medium,
-  },
-  cameraIcon: {
-    position: "absolute",
-    right: 0,
-    bottom: 0,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  displayName: {
-    fontFamily: Fonts.headingBold,
-    fontSize: FontSizes.cardTitle,
-    color: colors.text,
-  },
-  username: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.secondary,
-    color: colors.secondaryText,
-    marginTop: 2,
-  },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: Spacing.small,
-  },
-  secondaryText: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.secondary,
-    color: colors.secondaryText,
-  },
-  bio: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.secondary,
-    color: colors.secondaryText,
-    textAlign: "center",
-    lineHeight: 18,
-    marginTop: Spacing.small,
-    marginBottom: Spacing.medium,
-  },
-  editButton: {
-    backgroundColor: colors.primary,
-    borderRadius: BorderRadius.button,
-    minHeight: 40,
-    width: "100%",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.small,
-  },
-  editButtonText: {
-    fontFamily: Fonts.headingSemiBold,
-    fontSize: FontSizes.button,
-    color: colors.onPrimary,
-  },
-  // Activity Summary
-  activityCard: {
-    backgroundColor: colors.surface,
-    borderRadius: BorderRadius.card,
-    padding: Spacing.medium,
-    marginBottom: Spacing.medium,
-  },
-  activityHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: Spacing.medium,
-  },
-  activityTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.small,
-  },
-  sectionTitle: {
-    fontFamily: Fonts.headingSemiBold,
-    fontSize: FontSizes.body,
-    color: colors.text,
-  },
-  summaryRow: {
-    flexDirection: "row",
-    backgroundColor: colors.background,
-    borderRadius: BorderRadius.input,
-    paddingVertical: Spacing.medium,
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  summaryNumber: {
-    fontFamily: Fonts.headingBold,
-    fontSize: FontSizes.cardTitle,
-    color: colors.primary,
-  },
-  summaryLabel: {
-    fontFamily: Fonts.body,
-    fontSize: FontSizes.secondary,
-    color: colors.secondaryText,
-  },
-  // My Listings and Saved Listings
-  menuCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: BorderRadius.card,
-    padding: Spacing.medium,
-    marginBottom: Spacing.medium,
-    gap: Spacing.small,
-    minHeight: 72,
-  },
-  menuIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surfaceVariant,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  menuTextContainer: {
-    flex: 1,
-    gap: 4,
-  },
-  menuTitle: {
-    fontFamily: Fonts.headingSemiBold,
-    fontSize: FontSizes.body,
-    color: colors.text,
-  },
-  menuBadge: {
-    fontFamily: Fonts.body,
-    fontSize: 10,
-    color: colors.primary,
-    backgroundColor: colors.primaryContainer,
-    paddingHorizontal: Spacing.small,
-    paddingVertical: 4,
-    borderRadius: BorderRadius.button,
-  },
-});
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    content: {
+      padding: Spacing.large,
+      paddingBottom: Spacing.section,
+    },
+    // Header (This might be temp till we make an actual header/navbar component)
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: Spacing.large,
+    },
+    brand: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.small,
+    },
+    brandText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.cardTitle,
+      color: colors.text,
+    },
+    // Profile information
+    profileCard: {
+      backgroundColor: colors.surface,
+      borderRadius: BorderRadius.card,
+      padding: Spacing.large,
+      alignItems: "center",
+      marginBottom: Spacing.medium,
+    },
+    avatar: {
+      width: 76,
+      height: 76,
+      borderRadius: 38,
+      backgroundColor: colors.primaryContainer,
+      borderWidth: 1,
+      borderColor: colors.outline,
+      justifyContent: "center",
+      alignItems: "center",
+      marginBottom: Spacing.medium,
+    },
+    cameraIcon: {
+      position: "absolute",
+      right: 0,
+      bottom: 0,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
+      backgroundColor: colors.primary,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    nameRow: {
+      flexDirection: "row",
+      alignItems: "center",
+    },
+    displayName: {
+      fontFamily: Fonts.headingBold,
+      fontSize: FontSizes.cardTitle,
+      color: colors.text,
+    },
+    username: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+      marginTop: 2,
+    },
+    locationRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      marginTop: Spacing.small,
+    },
+    secondaryText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+    },
+    bio: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+      textAlign: "center",
+      lineHeight: 18,
+      marginTop: Spacing.small,
+      marginBottom: Spacing.medium,
+    },
+    editButton: {
+      backgroundColor: colors.primary,
+      borderRadius: BorderRadius.button,
+      minHeight: 40,
+      width: "100%",
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.small,
+    },
+    editButtonText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.button,
+      color: colors.onPrimary,
+    },
+    // Activity Summary
+    activityCard: {
+      backgroundColor: colors.surface,
+      borderRadius: BorderRadius.card,
+      padding: Spacing.medium,
+      marginBottom: Spacing.medium,
+    },
+    activityHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: Spacing.medium,
+    },
+    activityTitleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.small,
+    },
+    sectionTitle: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.body,
+      color: colors.text,
+    },
+    summaryRow: {
+      flexDirection: "row",
+      backgroundColor: colors.background,
+      borderRadius: BorderRadius.input,
+      paddingVertical: Spacing.medium,
+    },
+    summaryItem: {
+      flex: 1,
+      alignItems: "center",
+    },
+    summaryNumber: {
+      fontFamily: Fonts.headingBold,
+      fontSize: FontSizes.cardTitle,
+      color: colors.primary,
+    },
+    summaryLabel: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+    },
+    // My Listings and Saved Listings
+    menuCard: {
+      flexDirection: "row",
+      alignItems: "center",
+      backgroundColor: colors.surface,
+      borderRadius: BorderRadius.card,
+      padding: Spacing.medium,
+      marginBottom: Spacing.medium,
+      gap: Spacing.small,
+      minHeight: 72,
+    },
+    menuIcon: {
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      backgroundColor: colors.surfaceVariant,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    menuTextContainer: {
+      flex: 1,
+      gap: 4,
+    },
+    menuTitle: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.body,
+      color: colors.text,
+    },
+    menuBadge: {
+      fontFamily: Fonts.body,
+      fontSize: 10,
+      color: colors.primary,
+      backgroundColor: colors.primaryContainer,
+      paddingHorizontal: Spacing.small,
+      paddingVertical: 4,
+      borderRadius: BorderRadius.button,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: Spacing.large,
+      gap: Spacing.medium,
+    },
+    errorText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.body,
+      color: colors.error,
+      textAlign: "center",
+    },
+  });

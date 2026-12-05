@@ -1,17 +1,18 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Stack, useRouter } from "expo-router";
-import { Controller, useForm } from "react-hook-form";
+import { Link } from "expo-router";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
 import {
-  Alert,
+  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { z } from "zod";
 
+import { FormField } from "../components/FormField";
 import {
   BorderRadius,
   Colors,
@@ -20,31 +21,35 @@ import {
   FontSizes,
   Spacing,
 } from "../constants/theme";
+import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 
-// Validation rules for the Sign In form.
+// Validate the email and password entered by the user.
 const signInSchema = z.object({
-  email: z
-    .string()
-    .min(1, "Email is required.")
-    .email("Enter a valid email address."),
-
-  password: z.string().min(1, "Password is required."),
+  email: z.string().trim().pipe(z.email("Enter a valid email.")),
+  password: z.string().min(1, "Enter your password."),
 });
 
-type SignInValues = z.infer<typeof signInSchema>;
+type SignInForm = z.infer<typeof signInSchema>;
 
-const SignIn = () => {
-  const router = useRouter();
+export default function SignIn() {
+  // Get the Supabase authentication function.
+  const { signIn } = useAuth();
+
+  // Get the selected Light or Dark Mode colours.
   const { colors } = useTheme();
   const styles = createStyles(colors);
 
-  // React Hook Form manages the values and validation errors.
+  // Store authentication errors and the submission status.
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Manage form values and validate whenever a field changes.
   const {
     control,
     handleSubmit,
     formState: { errors, isValid },
-  } = useForm<SignInValues>({
+  } = useForm<SignInForm>({
     resolver: zodResolver(signInSchema),
     mode: "onChange",
     defaultValues: {
@@ -53,108 +58,98 @@ const SignIn = () => {
     },
   });
 
-  // Temporary submission until Supabase Auth is connected.
-  const onSubmit = (values: SignInValues) => {
-    Alert.alert(
-      "Form Validated",
-      "Sign In validation passed. Authentication will be connected later.",
-    );
+  // Sign in with Supabase once the form passes validation.
+  const onSubmit = async (data: SignInForm) => {
+    try {
+      setAuthError(null);
+      setIsSubmitting(true);
+
+      await signIn(data.email, data.password);
+
+      // AuthContext updates the session.
+      // AuthGuard will redirect the signed-in user to Home.
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Sign in failed.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
+  // The button is disabled if the form is invalid or submitting.
+  const buttonDisabled = !isValid || isSubmitting;
+
   return (
-    <>
-      <Stack.Screen options={{ title: "Sign In" }} />
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      {/* Page heading */}
+      <Text style={styles.title}>Welcome Back</Text>
 
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Page heading */}
-        <Text style={styles.title}>Welcome Back</Text>
-        <Text style={styles.subtitle}>Sign in to your TradeWay account.</Text>
+      <Text style={styles.subtitle}>Sign in to your TradeWay account.</Text>
 
-        <View style={styles.formCard}>
-          {/* Email */}
-          <Text style={styles.label}>Email</Text>
+      {/* Sign In form */}
+      <View style={styles.formCard}>
+        <FormField
+          control={control}
+          name="email"
+          label="Email"
+          error={errors.email?.message}
+          placeholder="Enter your email"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+        />
 
-          <Controller
-            control={control}
-            name="email"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your email"
-                placeholderTextColor={colors.secondaryText}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoComplete="email"
-              />
-            )}
-          />
+        <FormField
+          control={control}
+          name="password"
+          label="Password"
+          error={errors.password?.message}
+          placeholder="Enter your password"
+          secureTextEntry
+          autoCapitalize="none"
+          autoComplete="current-password"
+        />
 
-          {errors.email && (
-            <Text style={styles.errorText}>{errors.email.message}</Text>
-          )}
+        {/* Show errors returned by Supabase. */}
+        {authError ? <Text style={styles.authError}>{authError}</Text> : null}
 
-          {/* Password */}
-          <Text style={styles.label}>Password</Text>
-
-          <Controller
-            control={control}
-            name="password"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={styles.input}
-                placeholder="Enter your password"
-                placeholderTextColor={colors.secondaryText}
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="current-password"
-              />
-            )}
-          />
-
-          {errors.password && (
-            <Text style={styles.errorText}>{errors.password.message}</Text>
-          )}
-
-          {/* Only allow Sign In when the form is valid. */}
-          <Pressable
-            style={[styles.button, !isValid && styles.disabledButton]}
-            onPress={() => handleSubmit(onSubmit)()}
-            disabled={!isValid}
-          >
+        {/* Only allow Sign In when both fields are valid. */}
+        <Pressable
+          style={[styles.button, buttonDisabled && styles.disabledButton]}
+          onPress={() => handleSubmit(onSubmit)()}
+          disabled={buttonDisabled}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={colors.onPrimary} />
+          ) : (
             <Text
-              style={[styles.buttonText, !isValid && styles.disabledButtonText]}
+              style={[
+                styles.buttonText,
+                buttonDisabled && styles.disabledButtonText,
+              ]}
             >
               Sign In
             </Text>
-          </Pressable>
-        </View>
+          )}
+        </Pressable>
+      </View>
 
-        {/* Navigation to Sign Up */}
-        <View style={styles.bottomRow}>
-          <Text style={styles.subtitle}>Don't have an account?</Text>
+      {/* Navigation to Sign Up */}
+      <View style={styles.bottomRow}>
+        <Text style={styles.subtitle}>Don't have an account?</Text>
 
-          <Pressable onPress={() => router.push("/sign-up")}>
-            <Text style={styles.linkText}>Sign Up</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </>
+        <Link href="/sign-up" style={styles.linkText}>
+          Sign Up
+        </Link>
+      </View>
+    </ScrollView>
   );
-};
+}
 
-export default SignIn;
-
-// Styles use the selected Light or Dark Mode palette.
+// Styles change automatically with the selected theme.
 const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
     container: {
@@ -163,8 +158,9 @@ const createStyles = (colors: typeof Colors.light) =>
     },
 
     content: {
+      flexGrow: 1,
+      justifyContent: "center",
       padding: Spacing.large,
-      paddingTop: Spacing.section,
       paddingBottom: Spacing.section,
     },
 
@@ -190,27 +186,7 @@ const createStyles = (colors: typeof Colors.light) =>
       marginTop: Spacing.section,
     },
 
-    label: {
-      fontFamily: Fonts.headingSemiBold,
-      fontSize: FontSizes.body,
-      color: colors.text,
-      marginBottom: Spacing.small,
-    },
-
-    input: {
-      backgroundColor: colors.background,
-      borderWidth: 1,
-      borderColor: colors.outline,
-      borderRadius: BorderRadius.input,
-      minHeight: ControlHeight,
-      paddingHorizontal: Spacing.medium,
-      marginBottom: Spacing.medium,
-      fontFamily: Fonts.body,
-      fontSize: FontSizes.body,
-      color: colors.text,
-    },
-
-    errorText: {
+    authError: {
       fontFamily: Fonts.body,
       fontSize: FontSizes.secondary,
       color: colors.error,
@@ -232,7 +208,6 @@ const createStyles = (colors: typeof Colors.light) =>
       color: colors.onPrimary,
     },
 
-    // Appearance of the button when the form is invalid.
     disabledButton: {
       backgroundColor: colors.outline,
       opacity: 0.6,

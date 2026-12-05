@@ -1,5 +1,7 @@
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
+import { useEffect, type ReactNode } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import {
   Inter_400Regular,
@@ -13,12 +15,47 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 
-// Our shared theme constants and context.
 import { Fonts } from "../constants/theme";
+import { AuthProvider, useAuth } from "../context/AuthContext";
 import { ThemeProvider, useTheme } from "../context/ThemeContext";
 
-// This handles the colours of the Root Stack headers.
-// It needs to be inside ThemeProvider to access useTheme().
+// Keep the authentication protection added by our teammate.
+const AuthGuard = ({ children }: { children: ReactNode }) => {
+  const { session, isLoading } = useAuth();
+  const { colors } = useTheme();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    // Wait until Supabase has checked the saved login session.
+    if (isLoading) return;
+
+    // Sign In and Sign Up are public authentication screens.
+    const onAuthScreen = segments[0] === "sign-in" || segments[0] === "sign-up";
+
+    // Users must sign in before visiting the main application.
+    if (!session && !onAuthScreen) {
+      router.replace("/sign-in");
+    } else if (session && onAuthScreen) {
+      router.replace("/");
+    }
+  }, [session, isLoading, segments, router]);
+
+  return (
+    <>
+      {children}
+
+      {/* Cover the screen while the saved session loads. */}
+      {isLoading && (
+        <View style={[styles.loading, { backgroundColor: colors.background }]}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
+      )}
+    </>
+  );
+};
+
+// Restore theme colours for all Root Stack headers.
 const ThemedStack = () => {
   const { colors } = useTheme();
 
@@ -32,16 +69,20 @@ const ThemedStack = () => {
         headerTitleStyle: {
           fontFamily: Fonts.headingSemiBold,
         },
+        contentStyle: {
+          backgroundColor: colors.background,
+        },
       }}
     >
-      {/* Hide the extra header above the main tabs. */}
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+      <Stack.Screen name="sign-up" options={{ headerShown: false }} />
     </Stack>
   );
 };
 
 export default function RootLayout() {
-  // Load all shared fonts before displaying the app.
+  // Load our shared fonts before displaying the application.
   const [fontsLoaded] = useFonts({
     Inter: Inter_400Regular,
     InterSemiBold: Inter_600SemiBold,
@@ -52,14 +93,30 @@ export default function RootLayout() {
     PlusJakartaSansBold: PlusJakartaSans_700Bold,
   });
 
-  // Wait until the fonts are loaded before displaying screens.
+  // Do not render screens until the fonts have loaded.
   if (!fontsLoaded) {
     return null;
   }
 
   return (
     <ThemeProvider>
-      <ThemedStack />
+      <AuthProvider>
+        <AuthGuard>
+          <ThemedStack />
+        </AuthGuard>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  loading: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+});
