@@ -1,51 +1,71 @@
-
+import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
-import { useTheme } from "../../context/ThemeContext";
-import { Fonts, FontSizes } from "../../constants/theme";
+import { Fonts, FontSizes } from "@/constants/theme";
+import { useTheme } from "@/context/ThemeContext";
 
-const TabLayout = () => {
-  // Get the currently selected Light or Dark Mode colours.
+// The bottom tab bar. Each tab has an icon AND a text label.
+export default function TabLayout() {
   const { colors } = useTheme();
 
   return (
     <Tabs
       screenOptions={{
-        // Colour of the currently selected tab.
         tabBarActiveTintColor: colors.primary,
-
-        // Colour of the tabs that are not selected.
         tabBarInactiveTintColor: colors.secondaryText,
-
-        // Background and border of the bottom navigation bar.
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.outline,
-        },
-
-        // Use our shared font styling for the tab labels.
-        tabBarLabelStyle: {
-          fontFamily: Fonts.headingSemiBold,
-          fontSize: FontSizes.secondary,
-        },
-
-        // Style the temporary navigation headers as well.
-        headerStyle: {
-          backgroundColor: colors.background,
-        },
-        headerTintColor: colors.text,
-        headerTitleStyle: {
-          fontFamily: Fonts.headingSemiBold,
-        },
+        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.outline },
+        tabBarLabelStyle: { fontFamily: Fonts.headingSemiBold, fontSize: FontSizes.secondary },
+        headerStyle: { backgroundColor: colors.background },
+        headerTitleStyle: { fontFamily: Fonts.headingBold, color: colors.text },
+        headerShadowVisible: false,
+        sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home" }} />
-      <Tabs.Screen name="browse" options={{ title: "Browse" }} />
-      <Tabs.Screen name="sell" options={{ title: "Sell" }} />
-      <Tabs.Screen name="chats" options={{ title: "Chats" }} />
-      <Tabs.Screen name="profile" options={{ title: "Profile" }} />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: "Home",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name="home" size={24} color={focused ? colors.primary : colors.secondaryText} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="browse"
+        options={{
+          title: "Browse",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name="search" size={24} color={focused ? colors.primary : colors.secondaryText} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="sell"
+        options={{
+          title: "Sell",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name="add-circle" size={24} color={focused ? colors.primary : colors.secondaryText} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: "Chats",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name="chatbubbles" size={24} color={focused ? colors.primary : colors.secondaryText} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name="person" size={24} color={focused ? colors.primary : colors.secondaryText} />
+          ),
+        }}
+      />
     </Tabs>
   );
-};
-
-export default TabLayout;
+}
