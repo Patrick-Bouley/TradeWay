@@ -1,32 +1,49 @@
+
 import { Tabs } from "expo-router";
 
+import { useTheme } from "../../context/ThemeContext";
+import { Fonts, FontSizes } from "../../constants/theme";
+
 const TabLayout = () => {
+  // Get the currently selected Light or Dark Mode colours.
+  const { colors } = useTheme();
+
   return (
-    <Tabs>
-      <Tabs.Screen
-        name="index"
-        options={{ title: "Home" }}
-      />
+    <Tabs
+      screenOptions={{
+        // Colour of the currently selected tab.
+        tabBarActiveTintColor: colors.primary,
 
-      <Tabs.Screen
-        name="browse"
-        options={{ title: "Browse" }}
-      />
+        // Colour of the tabs that are not selected.
+        tabBarInactiveTintColor: colors.secondaryText,
 
-      <Tabs.Screen
-        name="sell"
-        options={{ title: "Sell" }}
-      />
+        // Background and border of the bottom navigation bar.
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.outline,
+        },
 
-      <Tabs.Screen
-        name="Conversations"
-        options={{ title: "Conversations" }}
-      />
+        // Use our shared font styling for the tab labels.
+        tabBarLabelStyle: {
+          fontFamily: Fonts.headingSemiBold,
+          fontSize: FontSizes.secondary,
+        },
 
-      <Tabs.Screen
-        name="profile"
-        options={{ title: "Profile" }}
-      />
+        // Style the temporary navigation headers as well.
+        headerStyle: {
+          backgroundColor: colors.background,
+        },
+        headerTintColor: colors.text,
+        headerTitleStyle: {
+          fontFamily: Fonts.headingSemiBold,
+        },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="browse" options={{ title: "Browse" }} />
+      <Tabs.Screen name="sell" options={{ title: "Sell" }} />
+      <Tabs.Screen name="chats" options={{ title: "Chats" }} />
+      <Tabs.Screen name="profile" options={{ title: "Profile" }} />
     </Tabs>
   );
 };
