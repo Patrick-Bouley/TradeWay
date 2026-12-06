@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
   Pressable,
@@ -7,40 +7,33 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { router, useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors, Fonts, FontSizes, Spacing, BorderRadius, ControlHeight } from "@/constants/theme";
-import ConversationCard from "@/components/conversations/ConversationCard";
+import { Fonts, FontSizes, Spacing, BorderRadius, ControlHeight } from "@/constants/theme";
+import ChatCard from "@/components/chats/ChatCard";
 import {
-  ConversationSummary,
-  listConversations,
-  makeConversationId,
-  seedPlaceholderConversations,
-} from "@/lib/conversations";
+  ChatSummary,
+  fetchAvailableChatsCsv,
+  syncAvailableChats,
+} from "@/lib/chats";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 
 /**
- * Conversations list (tab page).
+ * Chats list (tab page).
  *
- * Data flow: seed placeholder data -> build the list from the local
- * conversations lookup (lib/conversations.ts) -> render ConversationCards.
- * Opening a conversation navigates to /conversations/[id], where the id is
- * the numeric product of the two user uuids (see lib/conversations.ts).
+ * Data flow: fetch available chats from the backend (lib/supabase.ts),
+ * merge them into the local store (lib/chats.ts), build the list from the
+ * chats lookup -> render ChatCards.
+ * Opening a chat navigates to /chats/[id], where the id is
+ * the numeric product of the two user uuids (see lib/chats.ts).
  *
- * Seams until the real dependencies land:
- * - Auth: `useAuth()` is assumed to provide `{ user: { id } }`; until the
- *   context is implemented the page falls back to PLACEHOLDER_ME_UID.
- * - Theme: follows ConversationCard (useColorScheme + Colors), swap to
- *   ThemeContext when it exists.
- * - The backend is replaced by the placeholder seed for now.
+ * The screen reloads whenever it regains focus, so unread counts and
+ * message previews stay current after visiting a conversation.
  */
-
-/** Demo user id used until the auth context provides the signed-in user. */
-const PLACEHOLDER_ME_UID = "5f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
 
 type FilterType = "all" | "buying" | "selling" | "unread";
 
@@ -57,31 +50,36 @@ const formatTimestamp = (iso: string) => {
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
 };
 
-const Conversations = () => {
-  // TODO: keep this one line when the auth context is implemented.
+const Chats = () => {
+  // Signed-in user; the AuthGuard keeps chat screens signed-in only.
   const { user } = useAuth();
-  const me = user?.id ?? PLACEHOLDER_ME_UID;
+  const me = user?.id;
 
-  // TODO: swap to useTheme() from @/context/ThemeContext once implemented.
-  const isDark = useColorScheme() === "dark";
-  const colors = isDark ? Colors.dark : Colors.light;
+  // Shared Light/Dark theme from the app context.
+  const { theme, colors } = useTheme();
+  const isDark = theme === "dark";
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
-    await seedPlaceholderConversations(me);
-    setConversations(await listConversations(me));
+    if (!me) return;
+    const rows = await fetchAvailableChatsCsv(me);
+    setChats(await syncAvailableChats(me, rows));
   }, [me]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Reload on focus (including when the signed-in user arrives) so unread
+  // counts and previews are fresh after visiting a conversation.
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load]),
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -90,13 +88,13 @@ const Conversations = () => {
   }, [load]);
 
   const unreadTotal = useMemo(
-    () => conversations.filter((c) => c.unread > 0).length,
-    [conversations],
+    () => chats.filter((c) => c.unread > 0).length,
+    [chats],
   );
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return conversations.filter((c) => {
+    return chats.filter((c) => {
       // Buying/Selling have no data source yet, so those chips are inert.
       const matchesFilter =
         activeFilter === "all" || (activeFilter === "unread" && c.unread > 0);
@@ -106,14 +104,14 @@ const Conversations = () => {
         c.partner_id.toLowerCase().includes(q);
       return matchesFilter && matchesQuery;
     });
-  }, [conversations, query, activeFilter]);
+  }, [chats, query, activeFilter]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
       {/* Header: title + unread pill */}
       <View style={styles.headerBlock}>
         <View style={styles.titleRow}>
-          <Text style={[styles.pageTitle, { color: colors.text }]}>Conversations</Text>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>Chats</Text>
           <View style={[styles.unreadPill, { backgroundColor: colors.primaryContainer }]}>
             <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
             <Text style={[styles.unreadPillText, { color: colors.text }]}>{unreadTotal} unread</Text>
@@ -132,11 +130,11 @@ const Conversations = () => {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Search conversations..."
+            placeholder="Search chats..."
             placeholderTextColor={colors.secondaryText}
             style={[styles.searchInput, { color: colors.text }]}
             returnKeyType="search"
-            accessibilityLabel="Search conversations"
+            accessibilityLabel="Search chats"
           />
         </View>
 
@@ -171,25 +169,25 @@ const Conversations = () => {
         </View>
       </View>
 
-      {/* Conversation cards */}
+      {/* Chat cards */}
       <FlatList
         data={visible}
         keyExtractor={(item) => item.partner_id}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
-          <ConversationCard
+          <ChatCard
             user={{ id: item.partner_id }}
             lastMessage={item.last_msg}
             timestamp={formatTimestamp(item.last_sent_at)}
             unreadCount={item.unread}
             onPress={() =>
-              router.push(`/conversations/${makeConversationId(me, item.partner_id)}`)
+              router.push(`/chats/${makeChatId(me, item.partner_id)}`)
             }
           />
         )}
         ListEmptyComponent={
           <Text style={[styles.emptyText, { color: colors.secondaryText }]}>
-            No conversations yet
+            No chats yet
           </Text>
         }
         refreshControl={
@@ -287,4 +285,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default Conversations;
+export default Chats;

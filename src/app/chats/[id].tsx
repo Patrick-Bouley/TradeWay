@@ -7,44 +7,36 @@ import {
   Text,
   TextInput,
   View,
-  useColorScheme,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors, Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
+import { Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
 import {
   ChatMessage,
-  fetchNewHistoryCsv,
-  markConversationRead,
+  fetchChatHistoryCsv,
+  markChatRead,
   mergeHistory,
   parseHistoryRows,
   readHistory,
   resolvePartnerUid,
-} from "@/lib/conversations";
+} from "@/lib/chats";
 import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 
 /**
- * Conversation detail page.
+ * Chat detail page.
  *
  * The [id] route param is not a database id: it is the numeric product of
  * the two user uuids, so the partner is recovered by dividing the param by
- * the signed-in user's id (BigInt math, see lib/conversations.ts).
+ * the signed-in user's id (BigInt math, see lib/chats.ts).
  *
  * History loading (the core job): read the local copy, fetch csv-style
- * rows newer than the newest stored message (placeholder transport until
- * the backend lands), parse, merge, render. Sending messages is out of
- * scope: the composer renders inert for design parity.
- *
- * Seams until the real dependencies land:
- * - Auth: `useAuth()` is assumed to provide `{ user: { id } }`; until the
- *   context is implemented the page falls back to PLACEHOLDER_ME_UID.
- * - Theme: useColorScheme + Colors, swap to ThemeContext when it exists.
+ * rows from the backend newer than the newest stored message, parse, merge,
+ * render. Sending messages is out of scope: the composer renders inert for
+ * design parity.
  */
-
-/** Demo user id used until the auth context provides the signed-in user. */
-const PLACEHOLDER_ME_UID = "5f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b";
 
 /** Quick replies render but do nothing (sending is out of scope). */
 const QUICK_REPLIES = ["See you Saturday!", "Can we do Sunday?", "On my way"];
@@ -65,16 +57,16 @@ const timeLabel = (iso: string) => {
     : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 };
 
-const ConversationDetail = () => {
+const ChatDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // TODO: keep these two lines when the auth context is implemented.
+  // Signed-in user; the AuthGuard keeps chat screens signed-in only.
   const { user } = useAuth();
-  const me = user?.id ?? PLACEHOLDER_ME_UID;
+  const me = user?.id;
 
-  // TODO: swap to useTheme() from @/context/ThemeContext once implemented.
-  const isDark = useColorScheme() === "dark";
-  const colors = isDark ? Colors.dark : Colors.light;
+  // Shared Light/Dark theme from the app context.
+  const { theme, colors } = useTheme();
+  const isDark = theme === "dark";
 
   const insets = useSafeAreaInsets();
 
@@ -83,6 +75,7 @@ const ConversationDetail = () => {
 
   /** id / me -> partner uuid. Invalid or non-numeric ids surface as error. */
   const partnerUid = useMemo(() => {
+    if (!me) return null;
     try {
       return resolvePartnerUid(String(id ?? ""), me);
     } catch {
@@ -91,17 +84,19 @@ const ConversationDetail = () => {
   }, [id, me]);
 
   const load = useCallback(async () => {
+    // Stay in the loading state until the auth context provides the user.
+    if (!me) return;
     if (!partnerUid) {
       setStatus("error");
       return;
     }
     const local = await readHistory(me, partnerUid);
     const newest = local.length > 0 ? local[local.length - 1].sent_at : "";
-    const csv = await fetchNewHistoryCsv(me, partnerUid, newest);
+    const csv = await fetchChatHistoryCsv(me, partnerUid, newest);
     const merged = await mergeHistory(me, partnerUid, parseHistoryRows(csv));
     setMessages(merged);
     // Bump last_read and clear unread only after a successful load.
-    await markConversationRead(me, partnerUid);
+    await markChatRead(me, partnerUid);
     setStatus("ready");
   }, [me, partnerUid]);
 
@@ -171,7 +166,7 @@ const ConversationDetail = () => {
     return (
       <View style={[styles.centerScreen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <ActivityIndicator color={colors.primary} />
-        <Text style={[styles.statusText, { color: colors.secondaryText }]}>Loading conversation...</Text>
+        <Text style={[styles.statusText, { color: colors.secondaryText }]}>Loading chat...</Text>
       </View>
     );
   }
@@ -180,7 +175,7 @@ const ConversationDetail = () => {
     return (
       <View style={[styles.centerScreen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
         <Text style={[styles.statusText, { color: colors.secondaryText }]}>
-          Invalid conversation link
+          Invalid chat link
         </Text>
       </View>
     );
@@ -205,7 +200,7 @@ const ConversationDetail = () => {
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Conversation options"
+          accessibilityLabel="Chat options"
           style={[styles.iconButton, { backgroundColor: colors.surface }]}
         >
           <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
@@ -402,4 +397,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ConversationDetail;
+export default ChatDetail;

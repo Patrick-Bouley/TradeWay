@@ -1,14 +1,16 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { supabase } from "@/lib/supabase";
+
 /**
- * Local storage + helpers for conversations.
+ * Local storage + helpers for chats.
  *
  * Design (agreed):
- * - History is stored per conversation as an array of message objects that
+ * - History is stored per Chat as an array of message objects that
  *   mirror the database table (sender, reader, msg, sent_at), under the key
  *   `h.{me_uid}.{partner_uid}`.
- * - `conversations.{me_uid}` is a lookup used only for building the
- *   conversations list: partner_id -> { last_read, last_msg, last_sent_at,
+ * - `chats.{me_uid}` is a lookup used only for building the
+ *   chats list: partner_id -> { last_read, last_msg, last_sent_at,
  *   unread }. The history keys are the source of truth; the lookup is a
  *   rebuildable cache.
  * - `last_read` holds the sent_at of the newest message the user has seen,
@@ -28,8 +30,8 @@ export interface ChatMessage {
   sent_at: string; // normalized ISO string (comparable with plain < / >)
 }
 
-/** Per-conversation entry of the conversations lookup. */
-export interface ConversationSummary {
+/** Per-chat entry of the chats lookup. */
+export interface ChatSummary {
   partner_id: string;
   last_read: string; // sent_at marker; fetch only messages after this
   last_msg: string; // cache-only snapshot for the list
@@ -37,8 +39,8 @@ export interface ConversationSummary {
   unread: number;
 }
 
-/** conversations.{me_uid} value: partner_id -> summary. */
-export type ConversationLookup = Record<string, ConversationSummary>;
+/** chats.{me_uid} value: partner_id -> summary. */
+export type ChatLookup = Record<string, ChatSummary>;
 
 // ---------------------------------------------------------------------------
 // Storage keys
@@ -48,8 +50,8 @@ export type ConversationLookup = Record<string, ConversationSummary>;
 export const historyKey = (meUid: string, partnerUid: string) =>
   `h.${meUid}.${partnerUid}`;
 
-/** The signed-in user's conversations lookup. */
-export const conversationsKey = (meUid: string) => `conversations.${meUid}`;
+/** The signed-in user's chats lookup. */
+export const chatsKey = (meUid: string) => `chats.${meUid}`;
 
 // ---------------------------------------------------------------------------
 // Raw storage access (self-healing)
@@ -72,9 +74,9 @@ export const readHistory = (
   partnerUid: string,
 ): Promise<ChatMessage[]> => readJson(historyKey(meUid, partnerUid), []);
 
-/** The conversations lookup for the signed-in user (empty when absent). */
-export const readConversationLookup = (meUid: string): Promise<ConversationLookup> =>
-  readJson(conversationsKey(meUid), {});
+/** The chats lookup for the signed-in user (empty when absent). */
+export const readChatLookup = (meUid: string): Promise<ChatLookup> =>
+  readJson(chatsKey(meUid), {});
 
 // ---------------------------------------------------------------------------
 // History merging
@@ -86,7 +88,7 @@ const messageKey = (m: ChatMessage) =>
 
 /**
  * Merge fetched messages into the local copy: dedupe, sort oldest first,
- * persist, and refresh the conversations lookup entry (last message +
+ * persist, and refresh the chats lookup entry (last message +
  * unread count of new messages past last_read).
  *
  * Returns the merged history.
@@ -112,7 +114,7 @@ export const mergeHistory = async (
   );
 
   // Refresh the lookup entry used by the list.
-  const lookup = await readConversationLookup(meUid);
+  const lookup = await readChatLookup(meUid);
   const summary = lookup[partnerUid];
   const lastMessage = merged[merged.length - 1];
   const unreadPastMarker = summary
@@ -127,7 +129,7 @@ export const mergeHistory = async (
     unread: unreadPastMarker,
   };
   await AsyncStorage.setItem(
-    conversationsKey(meUid),
+    chatsKey(meUid),
     JSON.stringify(lookup),
   );
 
@@ -135,15 +137,15 @@ export const mergeHistory = async (
 };
 
 /**
- * Mark the conversation as read: bump last_read to the newest message and
+ * Mark the Chat as read: bump last_read to the newest message and
  * clear the unread counter in the lookup.
  */
-export const markConversationRead = async (
+export const markChatRead = async (
   meUid: string,
   partnerUid: string,
 ): Promise<void> => {
   const history = await readHistory(meUid, partnerUid);
-  const lookup = await readConversationLookup(meUid);
+  const lookup = await readChatLookup(meUid);
   const summary = lookup[partnerUid];
 
   const lastMessage = history[history.length - 1];
@@ -157,23 +159,23 @@ export const markConversationRead = async (
     unread: 0,
   };
   await AsyncStorage.setItem(
-    conversationsKey(meUid),
+    chatsKey(meUid),
     JSON.stringify(lookup),
   );
 };
 
 // ---------------------------------------------------------------------------
-// Conversations list
+// chats list
 // ---------------------------------------------------------------------------
 
 /**
- * Build the conversations list from the lookup, newest activity first.
+ * Build the chats list from the lookup, newest activity first.
  * This is the only read the list page needs.
  */
-export const listConversations = async (
+export const listChats = async (
   meUid: string,
-): Promise<ConversationSummary[]> => {
-  const lookup = await readConversationLookup(meUid);
+): Promise<ChatSummary[]> => {
+  const lookup = await readChatLookup(meUid);
   return Object.values(lookup).sort((a, b) =>
     b.last_sent_at.localeCompare(a.last_sent_at),
   );
@@ -217,7 +219,7 @@ export const parseHistoryRows = (rows: string[]): ChatMessage[] => {
 };
 
 // ---------------------------------------------------------------------------
-// Conversation id (RSA-like trick from the team notes)
+// Chat id (RSA-like trick from the team notes)
 //
 // The [id] route param is not a database id: it is the numeric product of
 // the two user uuids (interpreted as 128-bit integers). The detail page
@@ -235,61 +237,97 @@ export const bigIntToUuid = (value: bigint): string => {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 };
 
-/** Route param for a conversation: me * partner, as a decimal string. */
-export const makeConversationId = (meUid: string, partnerUid: string): string =>
+/** Route param for a Chat: me * partner, as a decimal string. */
+export const makeChatId = (meUid: string, partnerUid: string): string =>
   (uuidToBigInt(meUid) * uuidToBigInt(partnerUid)).toString();
 
-/** Recover the partner uuid from a conversation id and my uuid. */
+/** Recover the partner uuid from a Chat id and my uuid. */
 export const resolvePartnerUid = (
-  conversationId: string,
+  ChatId: string,
   meUid: string,
-): string => bigIntToUuid(BigInt(conversationId) / uuidToBigInt(meUid));
+): string => bigIntToUuid(BigInt(ChatId) / uuidToBigInt(meUid));
 
 // ---------------------------------------------------------------------------
-// Placeholder data source (delete when the backend rpc/view exists)
+// Backend queries (for chats)
 // ---------------------------------------------------------------------------
+
+/** One row of the all_histories table (columns are nullable per chat.sql). */
+type HistoryRow = {
+  sender: string | null;
+  reader: string | null;
+  msg: string | null;
+  sent_at: string;
+};
+
+const toCsvRow = (row: HistoryRow) =>
+  `${row.sender ?? ""},${row.reader ?? ""},${row.msg ?? ""},${row.sent_at}`;
 
 /**
- * Placeholder for the backend call: fetch history rows newer than the given
- * marker (the newest locally stored sent_at) as csv-style strings. Returns
- * nothing until the backend rpc/view exists — the seed provides demo data,
- * so the page renders from the local copy in the meantime.
+ * For chats: fetch the message history with one partner as csv-style
+ * strings ("sender,reader,msg,sent_at"), oldest first. With a marker (the
+ * newest locally stored sent_at) only rows from it onward are returned;
+ * pass "" for the first load.
  */
-export const fetchNewHistoryCsv = async (
-  _meUid: string,
-  _partnerUid: string,
-  _afterMarker: string,
+export const fetchChatHistoryCsv = async (
+  meUid: string,
+  partnerUid: string,
+  afterMarker: string,
 ): Promise<string[]> => {
-  // TODO: replace with the real call, e.g.
-  // supabase.rpc("get_history_csv", { partner: _partnerUid, after: _afterMarker })
-  return [];
+  let query = supabase
+    .from("all_histories")
+    .select("sender,reader,msg,sent_at")
+    .or(
+      `and(sender.eq.${meUid},reader.eq.${partnerUid}),and(sender.eq.${partnerUid},reader.eq.${meUid})`,
+    )
+    .order("sent_at", { ascending: true });
+
+  if (afterMarker) {
+    query = query.gte("sent_at", afterMarker);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.log("fetchChatHistoryCsv error:", error.message);
+    return [];
+  }
+  return ((data ?? []) as HistoryRow[]).map(toCsvRow);
 };
 
 /**
- * Demo data so the list and detail pages have something to show until the
- * backend lands. Seeds through the real merge path, so swapping in the
- * actual fetch later changes nothing downstream. Only seeds when the user
- * has no conversations lookup yet.
+ * For chats: fetch an overview of the signed-in user's available chats —
+ * every history row involving them in either direction, newest first. The
+ * chats list groups these by partner to discover conversations.
  */
-export const seedPlaceholderConversations = async (
+export const fetchAvailableChatsCsv = async (
   meUid: string,
-): Promise<void> => {
-  const existing = await readConversationLookup(meUid);
-  if (Object.keys(existing).length > 0) return;
+): Promise<string[]> => {
+  const { data, error } = await supabase
+    .from("all_histories")
+    .select("sender,reader,msg,sent_at")
+    .or(`sender.eq.${meUid},reader.eq.${meUid}`)
+    .order("sent_at", { ascending: false });
 
-  // Fake partner uuids (any 32 hex digits work with the id trick).
-  const jordan = "3f2a91c4-8b1e-4c6d-9a2f-5e7b8d0c1a2b";
-  const priya = "a7d34e21-9c5b-4f08-8d6a-2b1c3e4f5a6b";
+  if (error) {
+    console.log("fetchAvailableChatsCsv error:", error.message);
+    return [];
+  }
+  return ((data ?? []) as HistoryRow[]).map(toCsvRow);
+};
 
-  const rows = [
-    // sender,reader,msg,sent_at — msg contains commas on purpose.
-    `${jordan},${meUid},Hey! Is the armchair still available? I'm nearby in Kensington, so I can pick up any day.,2026-12-01 10:12:00`,
-    `${meUid},${jordan},Yes it is. Zero tears on the upholstery, oak legs are solid.,2026-12-01 10:15:00`,
-    `${jordan},${meUid},Sounds good! Does Saturday at 2pm work?,2026-12-01 10:21:00`,
-    `${priya},${meUid},I can do $28 if you pick up today, no later though.,2026-12-01 09:02:00`,
-    `${priya},${meUid},Let me know either way please.,2026-12-02 08:45:00`,
-  ];
+// ---------------------------------------------------------------------------
+// Backend ingestion (rows merged into the local store)
+// ---------------------------------------------------------------------------
 
+/**
+ * Merge fetched chat rows (csv strings, both directions) into the local
+ * store: group by partner, merge each partner's history (dedupe, sort,
+ * lookup refresh), then return the refreshed chats list. The list page uses
+ * this to discover conversations from the backend.
+ */
+export const syncAvailableChats = async (
+  meUid: string,
+  rows: string[],
+): Promise<ChatSummary[]> => {
   const byPartner = new Map<string, ChatMessage[]>();
   for (const message of parseHistoryRows(rows)) {
     // The partner is whichever uuid is not me.
@@ -302,4 +340,6 @@ export const seedPlaceholderConversations = async (
   for (const [partner, messages] of byPartner) {
     await mergeHistory(meUid, partner, messages);
   }
+
+  return listChats(meUid);
 };

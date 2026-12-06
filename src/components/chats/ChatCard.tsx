@@ -1,12 +1,13 @@
-import { Image, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-import { Colors, Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
+import { Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
+import { useTheme } from "@/context/ThemeContext";
 
 /**
- * Conversation profile card for the Conversations list.
+ * Chat profile card for the chats list.
  *
- * One row = the other participant + a preview of the conversation.
+ * One row = the other participant + a preview of the chat.
  * Visual reference: guide.md (Screen 1) and chats.html.
  *
  * Assumptions until the data layer exists:
@@ -20,14 +21,14 @@ import { Colors, Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/the
  */
 
 /** Shape we expect a participant object to have (mirrors a future auth/user object). */
-export interface ConversationUser {
+export interface ChatUser {
   id: string;
   displayName?: string;
   avatarUrl?: string;
 }
 
-export interface ConversationCardProps {
-  user: ConversationUser;
+export interface ChatCardProps {
+  user: ChatUser;
   lastMessage: string;
   timestamp: string;
   unreadCount?: number;
@@ -38,7 +39,7 @@ export interface ConversationCardProps {
   onPress?: () => void;
 }
 
-const ConversationCard = ({
+const ChatCard = ({
   user,
   lastMessage,
   timestamp,
@@ -48,10 +49,10 @@ const ConversationCard = ({
   itemImageUrl,
   meetupConfirmed = false,
   onPress,
-}: ConversationCardProps) => {
-  // TODO: swap to useTheme() from @/context/ThemeContext once it is implemented.
-  const isDark = useColorScheme() === "dark";
-  const colors = isDark ? Colors.dark : Colors.light;
+}: ChatCardProps) => {
+  // Shared Light/Dark theme from the app context.
+  const { theme, colors } = useTheme();
+  const isDark = theme === "dark";
 
   const isUnread = unreadCount > 0;
 
@@ -71,7 +72,7 @@ const ConversationCard = ({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Open conversation with ${user.displayName ?? "user"}`}
+      accessibilityLabel={`Open chat with ${user.displayName ?? "user"}`}
       style={[
         styles.card,
         {
@@ -265,4 +266,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ConversationCard;
+export default ChatCard;
