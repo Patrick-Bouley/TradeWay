@@ -1,6 +1,23 @@
 import { Control, Controller, FieldValues, Path } from "react-hook-form";
-import { StyleSheet, Text, TextInput, TextInputProps, View } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  TextInputProps,
+  View,
+} from "react-native";
 
+import {
+  BorderRadius,
+  Colors,
+  ControlHeight,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
+
+// Properties passed into each form field.
 type FormFieldProps<T extends FieldValues> = {
   control: Control<T, any, any>;
   name: Path<T>;
@@ -8,8 +25,8 @@ type FormFieldProps<T extends FieldValues> = {
   error?: string;
 } & Omit<TextInputProps, "value" | "onChangeText" | "onBlur">;
 
-// Text input wired to React Hook For
-// Used by Sign In and Sign Up
+// Reusable text input for React Hook Form.
+// Used by the Sign In and Sign Up screens.
 export function FormField<T extends FieldValues>({
   control,
   name,
@@ -17,38 +34,70 @@ export function FormField<T extends FieldValues>({
   error,
   ...inputProps
 }: FormFieldProps<T>) {
+  // Use the selected Light or Dark Mode colours.
+  const { colors } = useTheme();
+  const styles = createStyles(colors);
+
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
+
+      {/* Connect the TextInput to React Hook Form. */}
       <Controller
         control={control}
         name={name}
         render={({ field: { value, onChange, onBlur } }) => (
           <TextInput
+            {...inputProps}
             style={[styles.input, error ? styles.inputError : null]}
             value={value ?? ""}
             onChangeText={onChange}
             onBlur={onBlur}
-            {...inputProps}
+            placeholderTextColor={colors.secondaryText}
           />
         )}
       />
+
+      {/* Display the validation error when one exists. */}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  field: { marginBottom: 12 },
-  label: { fontSize: 14, fontWeight: "600", marginBottom: 4 },
-  input: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: "#C5B2D6",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    fontSize: 16,
-  },
-  inputError: { borderColor: "#BA1A1A" },
-  error: { color: "#BA1A1A", fontSize: 12, marginTop: 4 },
-});
+// Shared styling based on the current theme.
+const createStyles = (colors: typeof Colors.light) =>
+  StyleSheet.create({
+    field: {
+      marginBottom: Spacing.medium,
+    },
+
+    label: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.body,
+      color: colors.text,
+      marginBottom: Spacing.small,
+    },
+
+    input: {
+      backgroundColor: colors.background,
+      color: colors.text,
+      minHeight: ControlHeight,
+      borderWidth: 1,
+      borderColor: colors.outline,
+      borderRadius: BorderRadius.input,
+      paddingHorizontal: Spacing.medium,
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.body,
+    },
+
+    inputError: {
+      borderColor: colors.error,
+    },
+
+    error: {
+      color: colors.error,
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      marginTop: Spacing.small,
+    },
+  });
