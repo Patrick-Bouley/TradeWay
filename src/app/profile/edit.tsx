@@ -6,6 +6,7 @@ import { Controller, useForm } from "react-hook-form";
 import {
   ActivityIndicator,
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { z } from "zod";
+import { getAvatarUrl, uploadAvatar } from "../../lib/avatars";
 
 import {
   BorderRadius,
@@ -62,6 +64,10 @@ const EditProfile = () => {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
+  // Store the avatar image and upload progress.
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   // Manage and validate the editable profile fields.
   const {
     control,
@@ -83,7 +89,7 @@ const EditProfile = () => {
   // Watch the bio so its character count updates while typing.
   const bio = watch("bio");
 
-  // Load existing information when Edit Profile opens.
+  // Load existing profile information when Edit Profile opens.
   useEffect(() => {
     let active = true;
 
@@ -98,7 +104,7 @@ const EditProfile = () => {
 
       const { data, error } = await supabase
         .from("profiles")
-        .select("display_name, username, location, bio")
+        .select("display_name, username, location, bio, avatar_url")
         .eq("id", user.id)
         .single();
 
@@ -117,9 +123,27 @@ const EditProfile = () => {
         });
 
         setSaveError("");
+
+        // Get a display URL for the saved profile picture.
+        try {
+          const imageUrl = await getAvatarUrl(data.avatar_url);
+
+          if (active) {
+            setAvatarUrl(imageUrl);
+          }
+        } catch (error) {
+          console.log("Error loading avatar:", error);
+
+          if (active) {
+            setAvatarUrl(null);
+          }
+        }
       }
 
-      setLoading(false);
+      // Finish loading after retrieving the profile and avatar.
+      if (active) {
+        setLoading(false);
+      }
     };
 
     loadProfile();
@@ -165,6 +189,39 @@ const EditProfile = () => {
     setSaving(false);
   };
 
+  // Select and upload a new profile picture.
+  const handleUploadAvatar = async () => {
+    // Make sure someone is signed in and an upload isn't already running.
+    if (!user || uploadingAvatar) return;
+
+    setUploadingAvatar(true);
+
+    try {
+      // Open the photo library and upload the selected image.
+      const filePath = await uploadAvatar(user.id);
+
+      // Do nothing if the user cancels image selection.
+      if (!filePath) return;
+
+      // Get a temporary URL to display the uploaded photo.
+      const imageUrl = await getAvatarUrl(filePath);
+      setAvatarUrl(imageUrl);
+
+      Alert.alert("Photo Updated", "Your profile picture has been saved.");
+    } catch (error) {
+      console.log("Error uploading avatar:", error);
+
+      Alert.alert(
+        "Upload Failed",
+        error instanceof Error
+          ? error.message
+          : "Unable to upload your profile picture.",
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   // Only enable Save when the form is valid and modified.
   const saveDisabled = loading || saving || !isValid || !isDirty;
 
@@ -186,20 +243,27 @@ const EditProfile = () => {
       {/* Profile picture section */}
       <View style={styles.photoCard}>
         <View style={styles.avatar}>
-          <Ionicons name="person-outline" size={34} color={colors.primary} />
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+          ) : (
+            <Ionicons name="person-outline" size={34} color={colors.primary} />
+          )}
         </View>
 
         <Pressable
           style={styles.photoButton}
-          onPress={() =>
-            Alert.alert(
-              "Coming soon",
-              "Profile photo uploading is not set up yet.",
-            )
-          }
+          onPress={handleUploadAvatar}
+          disabled={uploadingAvatar}
         >
-          <Ionicons name="camera-outline" size={14} color={colors.primary} />
-          <Text style={styles.photoButtonText}>Upload Photo</Text>
+          {uploadingAvatar ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : (
+            <Ionicons name="camera-outline" size={14} color={colors.primary} />
+          )}
+
+          <Text style={styles.photoButtonText}>
+            {uploadingAvatar ? "Uploading..." : "Upload Photo"}
+          </Text>
         </Pressable>
       </View>
 
@@ -375,6 +439,12 @@ const createStyles = (colors: typeof Colors.light) =>
       alignItems: "center",
       justifyContent: "center",
       marginBottom: Spacing.medium,
+    },
+    // Display the uploaded image inside the circular avatar.
+    avatarImage: {
+      width: "100%",
+      height: "100%",
+      borderRadius: 42,
     },
     photoButton: {
       flexDirection: "row",

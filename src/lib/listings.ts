@@ -88,3 +88,39 @@ export async function getMyListings(userId: string): Promise<Listing[]> {
 
   return data.map(toListing);
 }
+
+// Get the listings bookmarked by the signed-in user.
+export async function getSavedListings(userId: string): Promise<Listing[]> {
+  // First, find the listing IDs saved by this user.
+  const { data: savedRows, error: savedError } = await supabase
+    .from("saved_listings")
+    .select("listing_id")
+    .eq("user_id", userId);
+
+  if (savedError) {
+    console.log("Could not load saved items:", savedError.message);
+    throw savedError;
+  }
+
+  // Avoid querying listings when nothing has been saved.
+  if (!savedRows || savedRows.length === 0) {
+    return [];
+  }
+
+  const listingIds = savedRows.map((row) => row.listing_id);
+
+  // Get the actual listing details for those saved IDs.
+  const { data, error } = await supabase
+    .from("listings")
+    .select(SELECT)
+    .in("id", listingIds)
+    .neq("status", "draft")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.log("Could not load saved listings:", error.message);
+    throw error;
+  }
+
+  return (data ?? []).map(toListing);
+}

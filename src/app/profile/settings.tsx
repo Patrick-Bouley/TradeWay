@@ -47,6 +47,9 @@ const Settings = () => {
   // Temporary notification delivery preference.
   const [delivery, setDelivery] = useState("Push");
 
+  // Get the sign-out function from our authentication context.
+  const { signOut } = useAuth();
+
   const router = useRouter();
 
   // Load notification preferences when Settings opens.
@@ -148,6 +151,17 @@ const Settings = () => {
   // These settings are not connected to Supabase yet.
   const showComingSoon = () => {
     Alert.alert("Coming Soon", "This is a placeholder feature for now.");
+  };
+
+  // Sign out of the current account.
+  const handleLogout = async () => {
+    try {
+      await signOut();
+    } catch (error) {
+      console.log("Error signing out:", error);
+
+      Alert.alert("Logout Failed", "Unable to sign out. Please try again.");
+    }
   };
 
   return (
@@ -428,15 +442,7 @@ const Settings = () => {
             </Text>
           </View>
 
-          <Pressable
-            style={styles.logoutButton}
-            onPress={() =>
-              Alert.alert(
-                "Log Out",
-                "Sign out will be connected when authentication is implemented.",
-              )
-            }
-          >
+          <Pressable style={styles.logoutButton} onPress={handleLogout}>
             <Ionicons name="log-out-outline" size={17} color={colors.primary} />
 
             <Text style={styles.logoutText}>Log Out of TradeWay</Text>

@@ -1,3 +1,4 @@
+import { supabase } from "@/lib/supabase";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -13,7 +14,13 @@ import {
   View,
 } from "react-native";
 
-import { BorderRadius, ControlHeight, Fonts, FontSizes, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  ControlHeight,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { getListing } from "@/lib/listings";
@@ -29,6 +36,10 @@ export default function ListingDetails() {
   const [listing, setListing] = useState<Listing | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Track whether this user has bookmarked the listing.
+  const [isSaved, setIsSaved] = useState(false);
+  const [savingBookmark, setSavingBookmark] = useState(false);
+
   // Runs every time the screen is shown, so edits appear when you come back.
   useFocusEffect(
     useCallback(() => {
@@ -38,6 +49,79 @@ export default function ListingDetails() {
       });
     }, [id]),
   );
+
+  // Check whether the current user has saved this listing.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const checkSaved = async () => {
+        if (!session?.user.id || !id) {
+          setIsSaved(false);
+          return;
+        }
+
+        const { data, error } = await supabase
+          .from("saved_listings")
+          .select("listing_id")
+          .eq("user_id", session.user.id)
+          .eq("listing_id", id)
+          .maybeSingle();
+
+        if (!active) return;
+
+        if (error) {
+          console.log("Error checking saved listing:", error.message);
+        } else {
+          setIsSaved(data !== null);
+        }
+      };
+
+      checkSaved();
+
+      return () => {
+        active = false;
+      };
+    }, [session?.user.id, id]),
+  );
+
+  // Save or remove a listing from this user's bookmarks.
+  const toggleSaved = async () => {
+    if (!session?.user.id || !listing || savingBookmark) return;
+
+    setSavingBookmark(true);
+
+    try {
+      if (isSaved) {
+        // Remove an existing bookmark.
+        const { error } = await supabase
+          .from("saved_listings")
+          .delete()
+          .eq("user_id", session.user.id)
+          .eq("listing_id", listing.id);
+
+        if (error) throw error;
+
+        setIsSaved(false);
+      } else {
+        // Bookmark the listing.
+        const { error } = await supabase.from("saved_listings").insert({
+          user_id: session.user.id,
+          listing_id: listing.id,
+        });
+
+        if (error) throw error;
+
+        setIsSaved(true);
+      }
+    } catch (error) {
+      console.log("Error updating saved listing:", error);
+
+      Alert.alert("Unable to update saved listing", "Please try again.");
+    } finally {
+      setSavingBookmark(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -50,7 +134,9 @@ export default function ListingDetails() {
   if (!listing) {
     return (
       <View style={styles.center}>
-        <Text style={[styles.title, { color: colors.text }]}>Listing not found</Text>
+        <Text style={[styles.title, { color: colors.text }]}>
+          Listing not found
+        </Text>
       </View>
     );
   }
@@ -62,30 +148,58 @@ export default function ListingDetails() {
     <ScrollView>
       {/* Photos: swipe left and right */}
       {listing.images.length > 0 ? (
-        <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+        <ScrollView
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+        >
           {listing.images.map((uri) => (
-            <Image key={uri} source={{ uri }} style={{ width, height: width }} contentFit="cover" />
+            <Image
+              key={uri}
+              source={{ uri }}
+              style={{ width, height: width }}
+              contentFit="cover"
+            />
           ))}
         </ScrollView>
       ) : (
-        <View style={[styles.noImage, { backgroundColor: colors.surfaceVariant, height: width * 0.6 }]}>
-          <Ionicons name="image-outline" size={48} color={colors.secondaryText} />
+        <View
+          style={[
+            styles.noImage,
+            { backgroundColor: colors.surfaceVariant, height: width * 0.6 },
+          ]}
+        >
+          <Ionicons
+            name="image-outline"
+            size={48}
+            color={colors.secondaryText}
+          />
         </View>
       )}
 
       <View style={styles.details}>
-        <Text style={[styles.price, { color: colors.primary }]}>${listing.price}</Text>
-        <Text style={[styles.title, { color: colors.text }]}>{listing.title}</Text>
+        <Text style={[styles.price, { color: colors.primary }]}>
+          ${listing.price}
+        </Text>
+        <Text style={[styles.title, { color: colors.text }]}>
+          {listing.title}
+        </Text>
         <Text style={[styles.info, { color: colors.secondaryText }]}>
           {listing.condition} · {listing.category} · {listing.location}
         </Text>
 
         {listing.status === "sold" && (
-          <Text style={[styles.sold, { color: colors.error }]}>This item has been sold</Text>
+          <Text style={[styles.sold, { color: colors.error }]}>
+            This item has been sold
+          </Text>
         )}
 
-        <Text style={[styles.heading, { color: colors.text }]}>Description</Text>
-        <Text style={[styles.body, { color: colors.text }]}>{listing.description}</Text>
+        <Text style={[styles.heading, { color: colors.text }]}>
+          Description
+        </Text>
+        <Text style={[styles.body, { color: colors.text }]}>
+          {listing.description}
+        </Text>
 
         <Text style={[styles.heading, { color: colors.text }]}>Seller</Text>
         <View style={[styles.sellerCard, { backgroundColor: colors.surface }]}>
@@ -100,22 +214,68 @@ export default function ListingDetails() {
           </View>
         </View>
 
+        {/* Let users save other sellers' active listings. */}
+        {!isOwner && listing.status === "active" && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isSaved ? "Remove from Saved Listings" : "Save Listing"
+            }
+            disabled={savingBookmark}
+            onPress={toggleSaved}
+            style={[
+              styles.saveButton,
+              {
+                backgroundColor: isSaved
+                  ? colors.primaryContainer
+                  : colors.surface,
+                borderColor: colors.primary,
+                opacity: savingBookmark ? 0.6 : 1,
+              },
+            ]}
+          >
+            {savingBookmark ? (
+              <ActivityIndicator color={colors.primary} />
+            ) : (
+              <>
+                <Ionicons
+                  name={isSaved ? "heart" : "heart-outline"}
+                  size={21}
+                  color={colors.primary}
+                />
+
+                <Text
+                  style={[styles.saveButtonText, { color: colors.primary }]}
+                >
+                  {isSaved ? "Remove from Saved" : "Save Listing"}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        )}
+
         {isOwner ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => router.push(`/listing/edit/${listing.id}`)}
             style={[styles.button, { backgroundColor: colors.primary }]}
           >
-            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Edit listing</Text>
+            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+              Edit listing
+            </Text>
           </Pressable>
         ) : (
           <Pressable
             accessibilityRole="button"
             // TODO: open or create the chat with the seller (Jinglin's Chats screen)
-            onPress={() => Alert.alert("Coming soon", "Messaging will be connected later.")}
+            onPress={() =>
+              Alert.alert("Coming soon", "Messaging will be connected later.")
+            }
             style={[styles.button, { backgroundColor: colors.primary }]}
           >
-            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Contact seller</Text>
+            <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+              Contact seller
+            </Text>
           </Pressable>
         )}
       </View>
@@ -136,7 +296,11 @@ const styles = StyleSheet.create({
     fontSize: FontSizes.smallHeading,
     marginTop: Spacing.section,
   },
-  body: { fontFamily: Fonts.body, fontSize: FontSizes.cardTitle, lineHeight: 22 },
+  body: {
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.cardTitle,
+    lineHeight: 22,
+  },
   sellerCard: {
     flexDirection: "row",
     alignItems: "center",
@@ -144,7 +308,10 @@ const styles = StyleSheet.create({
     padding: Spacing.medium,
     borderRadius: BorderRadius.card,
   },
-  sellerName: { fontFamily: Fonts.headingSemiBold, fontSize: FontSizes.cardTitle },
+  sellerName: {
+    fontFamily: Fonts.headingSemiBold,
+    fontSize: FontSizes.cardTitle,
+  },
   button: {
     minHeight: ControlHeight,
     borderRadius: BorderRadius.button,
@@ -153,4 +320,21 @@ const styles = StyleSheet.create({
     marginTop: Spacing.section,
   },
   buttonText: { fontFamily: Fonts.headingSemiBold, fontSize: FontSizes.button },
+
+  // Save/Unsave listing button.
+  saveButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.small,
+    minHeight: ControlHeight,
+    borderWidth: 1,
+    borderRadius: BorderRadius.button,
+    marginTop: Spacing.medium,
+  },
+
+  saveButtonText: {
+    fontFamily: Fonts.headingSemiBold,
+    fontSize: FontSizes.button,
+  },
 });

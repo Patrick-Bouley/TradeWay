@@ -1,10 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { getMyListings } from "../../lib/listings";
+import { getAvatarUrl } from "../../lib/avatars";
+import { getMyListings, getSavedListings } from "../../lib/listings";
 
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,10 +48,13 @@ const Profile = () => {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  // Store the URL used to display the user's profile picture.
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   // Store the user's active and sold listing counts.
   const [activeListings, setActiveListings] = useState(0);
   const [soldListings, setSoldListings] = useState(0);
+  const [savedListings, setSavedListings] = useState(0);
 
   // Load the current user's profile whenever this screen is opened.
   useFocusEffect(
@@ -60,6 +65,7 @@ const Profile = () => {
         if (!user) {
           setProfile(null);
           setLoading(false);
+          setAvatarUrl(null);
           return;
         }
 
@@ -80,8 +86,24 @@ const Profile = () => {
           console.log("Error loading profile:", error.message);
           setErrorMessage("Unable to load your profile.");
           setProfile(null);
+          setAvatarUrl(null);
         } else {
           setProfile(data);
+
+          // Get a temporary URL for the saved avatar.
+          try {
+            const imageUrl = await getAvatarUrl(data.avatar_url);
+
+            if (active) {
+              setAvatarUrl(imageUrl);
+            }
+          } catch (error) {
+            console.log("Error loading profile avatar:", error);
+
+            if (active) {
+              setAvatarUrl(null);
+            }
+          }
         }
 
         setLoading(false);
@@ -102,18 +124,21 @@ const Profile = () => {
       let active = true;
 
       const loadListingCounts = async () => {
-        // Clear counts if no user is signed in.
+        // Clear all counts if nobody is signed in.
         if (!user) {
           setActiveListings(0);
           setSoldListings(0);
+          setSavedListings(0);
           return;
         }
 
         try {
-          // Reuse the query from our My Listings screen.
-          const listings = await getMyListings(user.id);
+          // Retrieve the user's listings and saved items.
+          const [listings, saved] = await Promise.all([
+            getMyListings(user.id),
+            getSavedListings(user.id),
+          ]);
 
-          // Count the user's active and sold listings.
           const activeCount = listings.filter(
             (listing) => listing.status === "active",
           ).length;
@@ -122,10 +147,11 @@ const Profile = () => {
             (listing) => listing.status === "sold",
           ).length;
 
-          // Only update state if Profile is still active.
+          // Only update the counts while Profile is active.
           if (active) {
             setActiveListings(activeCount);
             setSoldListings(soldCount);
+            setSavedListings(saved.length);
           }
         } catch (error) {
           console.log("Error loading listing counts:", error);
@@ -133,13 +159,13 @@ const Profile = () => {
           if (active) {
             setActiveListings(0);
             setSoldListings(0);
+            setSavedListings(0);
           }
         }
       };
 
       loadListingCounts();
 
-      // Prevent updates after navigating away.
       return () => {
         active = false;
       };
@@ -153,7 +179,6 @@ const Profile = () => {
   const bio = profile?.bio || "No bio added yet";
 
   // These will be connected when listing data is ready.
-  const savedListings = 0;
 
   // Show a loading indicator while Supabase retrieves the profile.
   if (loading) {
@@ -197,9 +222,13 @@ const Profile = () => {
 
       {/* Main profile card */}
       <View style={styles.profileCard}>
-        {/* Temporary avatar until profile pictures are added */}
+        {/* Display the user's saved profile picture. */}
         <View style={styles.avatar}>
-          <Ionicons name="person-outline" size={32} color={colors.primary} />
+          {avatarUrl ? (
+            <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+          ) : (
+            <Ionicons name="person-outline" size={32} color={colors.primary} />
+          )}
 
           <View style={styles.cameraIcon}>
             <Ionicons name="camera" size={12} color={colors.onPrimary} />
@@ -360,6 +389,12 @@ const createStyles = (colors: typeof Colors.light) =>
       justifyContent: "center",
       alignItems: "center",
       marginBottom: Spacing.medium,
+    },
+    // Keep the photo circular inside the Profile avatar.
+    avatarImage: {
+      width: "100%",
+      height: "100%",
+      borderRadius: 38,
     },
     cameraIcon: {
       position: "absolute",
