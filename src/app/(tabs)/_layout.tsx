@@ -13,8 +13,14 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.secondaryText,
-        tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.outline },
-        tabBarLabelStyle: { fontFamily: Fonts.headingSemiBold, fontSize: FontSizes.secondary },
+        tabBarStyle: {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.outline,
+        },
+        tabBarLabelStyle: {
+          fontFamily: Fonts.headingSemiBold,
+          fontSize: FontSizes.secondary,
+        },
         headerStyle: { backgroundColor: colors.background },
         headerTitleStyle: { fontFamily: Fonts.headingBold, color: colors.text },
         headerShadowVisible: false,
@@ -25,8 +31,13 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Home",
+          headerShown: false,
           tabBarIcon: ({ focused }) => (
-            <Ionicons name="home" size={24} color={focused ? colors.primary : colors.secondaryText} />
+            <Ionicons
+              name="home"
+              size={24}
+              color={focused ? colors.primary : colors.secondaryText}
+            />
           ),
         }}
       />
@@ -35,7 +46,11 @@ export default function TabLayout() {
         options={{
           title: "Browse",
           tabBarIcon: ({ focused }) => (
-            <Ionicons name="search" size={24} color={focused ? colors.primary : colors.secondaryText} />
+            <Ionicons
+              name="search"
+              size={24}
+              color={focused ? colors.primary : colors.secondaryText}
+            />
           ),
         }}
       />
@@ -44,7 +59,11 @@ export default function TabLayout() {
         options={{
           title: "Sell",
           tabBarIcon: ({ focused }) => (
-            <Ionicons name="add-circle" size={24} color={focused ? colors.primary : colors.secondaryText} />
+            <Ionicons
+              name="add-circle"
+              size={24}
+              color={focused ? colors.primary : colors.secondaryText}
+            />
           ),
         }}
       />
@@ -53,7 +72,11 @@ export default function TabLayout() {
         options={{
           title: "Chats",
           tabBarIcon: ({ focused }) => (
-            <Ionicons name="chatbubbles" size={24} color={focused ? colors.primary : colors.secondaryText} />
+            <Ionicons
+              name="chatbubbles"
+              size={24}
+              color={focused ? colors.primary : colors.secondaryText}
+            />
           ),
         }}
       />
@@ -62,7 +85,11 @@ export default function TabLayout() {
         options={{
           title: "Profile",
           tabBarIcon: ({ focused }) => (
-            <Ionicons name="person" size={24} color={focused ? colors.primary : colors.secondaryText} />
+            <Ionicons
+              name="person"
+              size={24}
+              color={focused ? colors.primary : colors.secondaryText}
+            />
           ),
         }}
       />
