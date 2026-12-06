@@ -1,28 +1,74 @@
-import { MOCK_LISTINGS } from "@/data/mockListings";
+import { supabase } from "@/lib/supabase";
 import type { Listing } from "@/types/listing";
 
 // Every screen gets its listing data from this file.
-// Right now it uses fake data. When the Supabase tables are ready, only
-// the code inside these functions changes. The screens stay the same.
+// This version talks to the Supabase "listings" table.
 
-let listings = [...MOCK_LISTINGS];
+// Get each listing plus the seller's name from the profiles table.
+const SELECT = "*, seller:profiles(id, display_name, username)";
 
-// Get all listings that are for sale.
+// The fields a screen is allowed to change.
+export type ListingChanges = Omit<
+  Partial<Listing>,
+  "id" | "seller_id" | "seller" | "created_at"
+>;
+
+// The database can store empty (null) values for drafts.
+// This fills them in so the screens always get real values.
+function toListing(row: any): Listing {
+  return {
+    ...row,
+    title: row.title ?? "",
+    description: row.description ?? "",
+    price: Number(row.price ?? 0),
+    location: row.location ?? "",
+    images: row.images ?? [],
+    seller: row.seller ?? {
+      id: row.seller_id,
+      display_name: "Unknown seller",
+      username: "unknown",
+    },
+  };
+}
+
+// Get all listings that are for sale, newest first.
 export async function getActiveListings(): Promise<Listing[]> {
-  return listings.filter((listing) => listing.status === "active");
+  const { data, error } = await supabase
+    .from("listings")
+    .select(SELECT)
+    .eq("status", "active")
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.log("Could not load listings:", error.message);
+    return [];
+  }
+  return data.map(toListing);
 }
 
 // Get one listing by its id (null if it doesn't exist).
 export async function getListing(id: string): Promise<Listing | null> {
-  return listings.find((listing) => listing.id === id) ?? null;
+  const { data, error } = await supabase
+    .from("listings")
+    .select(SELECT)
+    .eq("id", id)
+    .maybeSingle();
+
+  if (error) {
+    console.log("Could not load listing:", error.message);
+    return null;
+  }
+  return data ? toListing(data) : null;
 }
 
-// Change some fields on a listing.
+// Change some fields on a listing. Throws an error if it fails.
 export async function updateListing(
   id: string,
-  changes: Partial<Listing>,
+  changes: ListingChanges,
 ): Promise<void> {
-  listings = listings.map((listing) =>
-    listing.id === id ? { ...listing, ...changes } : listing,
-  );
+  const { error } = await supabase
+    .from("listings")
+    .update(changes)
+    .eq("id", id);
+  if (error) throw error;
 }
