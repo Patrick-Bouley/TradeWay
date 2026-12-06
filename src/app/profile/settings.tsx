@@ -147,7 +147,7 @@ const Settings = () => {
 
   // These settings are not connected to Supabase yet.
   const showComingSoon = () => {
-    Alert.alert("Coming Soon", "This feature will be connected later.");
+    Alert.alert("Coming Soon", "This is a placeholder feature for now.");
   };
 
   return (

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
+import { getMyListings } from "../../lib/listings";
 
 import {
   ActivityIndicator,
@@ -45,6 +46,10 @@ const Profile = () => {
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Store the user's active and sold listing counts.
+  const [activeListings, setActiveListings] = useState(0);
+  const [soldListings, setSoldListings] = useState(0);
 
   // Load the current user's profile whenever this screen is opened.
   useFocusEffect(
@@ -91,6 +96,56 @@ const Profile = () => {
     }, [user?.id]),
   );
 
+  // Refresh listing counts whenever Profile becomes active.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      const loadListingCounts = async () => {
+        // Clear counts if no user is signed in.
+        if (!user) {
+          setActiveListings(0);
+          setSoldListings(0);
+          return;
+        }
+
+        try {
+          // Reuse the query from our My Listings screen.
+          const listings = await getMyListings(user.id);
+
+          // Count the user's active and sold listings.
+          const activeCount = listings.filter(
+            (listing) => listing.status === "active",
+          ).length;
+
+          const soldCount = listings.filter(
+            (listing) => listing.status === "sold",
+          ).length;
+
+          // Only update state if Profile is still active.
+          if (active) {
+            setActiveListings(activeCount);
+            setSoldListings(soldCount);
+          }
+        } catch (error) {
+          console.log("Error loading listing counts:", error);
+
+          if (active) {
+            setActiveListings(0);
+            setSoldListings(0);
+          }
+        }
+      };
+
+      loadListingCounts();
+
+      // Prevent updates after navigating away.
+      return () => {
+        active = false;
+      };
+    }, [user?.id]),
+  );
+
   // Display the saved information or a fallback for empty fields.
   const displayName = profile?.display_name || "No display name";
   const username = profile?.username ? `@${profile.username}` : "";
@@ -98,8 +153,6 @@ const Profile = () => {
   const bio = profile?.bio || "No bio added yet";
 
   // These will be connected when listing data is ready.
-  const activeListings = 0;
-  const soldListings = 0;
   const savedListings = 0;
 
   // Show a loading indicator while Supabase retrieves the profile.

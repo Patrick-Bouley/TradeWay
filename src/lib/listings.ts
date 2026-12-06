@@ -72,3 +72,19 @@ export async function updateListing(
     .eq("id", id);
   if (error) throw error;
 }
+
+// Get listings created by one user, including drafts and sold items.
+export async function getMyListings(userId: string): Promise<Listing[]> {
+  const { data, error } = await supabase
+    .from("listings")
+    .select(SELECT)
+    .eq("seller_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.log("Could not load my listings:", error.message);
+    throw error;
+  }
+
+  return data.map(toListing);
+}
