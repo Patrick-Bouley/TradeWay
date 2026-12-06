@@ -1,11 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import EmptyListings from "@/components/listings/EmptyListings";
 import FilterSheet from "@/components/listings/FilterSheet";
 import ListingGrid from "@/components/listings/ListingGrid";
-import { BorderRadius, ControlHeight, Fonts, FontSizes, Spacing } from "@/constants/theme";
+import {
+  BorderRadius,
+  ControlHeight,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "@/constants/theme";
 import { useTheme } from "@/context/ThemeContext";
 import { filterListings } from "@/lib/filterListings";
 import { getActiveListings } from "@/lib/listings";
@@ -19,24 +26,32 @@ export default function Browse() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  // Load the listings once when the screen first appears.
-  useEffect(() => {
-    getActiveListings().then((result) => {
-      setListings(result);
-      setLoading(false);
-    });
-  }, []);
+  // Reload the listings every time this screen comes into view.
+  useFocusEffect(
+    useCallback(() => {
+      getActiveListings().then((result) => {
+        setListings(result);
+        setLoading(false);
+      });
+    }, []),
+  );
 
   // The listings that match the search and filters.
   const visibleListings = filterListings(listings, filters);
 
   // True when the user has changed anything from the defaults.
-  const filtersChanged = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
+  const filtersChanged =
+    JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS);
 
   // The search bar and filter button above the grid.
   const header = (
     <View style={styles.header}>
-      <View style={[styles.searchBox, { backgroundColor: colors.surface, borderColor: colors.outline }]}>
+      <View
+        style={[
+          styles.searchBox,
+          { backgroundColor: colors.surface, borderColor: colors.outline },
+        ]}
+      >
         <Ionicons name="search" size={20} color={colors.secondaryText} />
         <TextInput
           value={filters.search}
@@ -68,12 +83,20 @@ export default function Browse() {
       onButtonPress={() => setFilters(DEFAULT_FILTERS)}
     />
   ) : (
-    <EmptyListings title="No listings yet" message="New listings will show up here." />
+    <EmptyListings
+      title="No listings yet"
+      message="New listings will show up here."
+    />
   );
 
   return (
     <View style={styles.container}>
-      <ListingGrid listings={visibleListings} loading={loading} header={header} empty={empty} />
+      <ListingGrid
+        listings={visibleListings}
+        loading={loading}
+        header={header}
+        empty={empty}
+      />
 
       <FilterSheet
         visible={sheetOpen}
@@ -98,7 +121,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: BorderRadius.input,
   },
-  searchInput: { flex: 1, fontFamily: Fonts.body, fontSize: FontSizes.cardTitle },
+  searchInput: {
+    flex: 1,
+    fontFamily: Fonts.body,
+    fontSize: FontSizes.cardTitle,
+  },
   filterButton: {
     width: ControlHeight,
     height: ControlHeight,

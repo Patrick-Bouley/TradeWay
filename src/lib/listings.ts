@@ -5,7 +5,7 @@ import type { Listing } from "@/types/listing";
 // This version talks to the Supabase "listings" table.
 
 // Get each listing plus the seller's name from the profiles table.
-const SELECT = "*, seller:profiles(id, display_name, username)";
+const SELECT = "*, seller:profiles!seller_id(id, display_name, username)";
 
 // The fields a screen is allowed to change.
 export type ListingChanges = Omit<
