@@ -14,13 +14,23 @@ type Props = {
 };
 
 // Shows the listings in two columns.
-export default function ListingGrid({ listings, loading, header, empty }: Props) {
+export default function ListingGrid({
+  listings,
+  loading,
+  header,
+  empty,
+}: Props) {
   const { colors } = useTheme();
+
+  // With an odd number of listings, add an empty spot (null) at the end.
+  // This keeps the last card the same size as the others.
+  const items: (Listing | null)[] =
+    listings.length % 2 === 1 ? [...listings, null] : listings;
 
   return (
     <FlatList
-      data={listings}
-      keyExtractor={(listing) => listing.id}
+      data={loading ? [] : items}
+      keyExtractor={(item, index) => (item ? item.id : "empty-" + index)}
       numColumns={2}
       columnWrapperStyle={styles.row}
       contentContainerStyle={styles.content}
@@ -28,11 +38,15 @@ export default function ListingGrid({ listings, loading, header, empty }: Props)
       ListHeaderComponent={header}
       // Spinner while loading, otherwise the "nothing found" message.
       ListEmptyComponent={
-        loading ? <ActivityIndicator size="large" color={colors.primary} /> : empty
+        loading ? (
+          <ActivityIndicator size="large" color={colors.primary} />
+        ) : (
+          empty
+        )
       }
       renderItem={({ item }) => (
         <View style={styles.cell}>
-          <ListingCard listing={item} />
+          {item && <ListingCard listing={item} />}
         </View>
       )}
     />
