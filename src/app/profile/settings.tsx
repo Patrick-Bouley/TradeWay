@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -46,6 +46,8 @@ const Settings = () => {
 
   // Temporary notification delivery preference.
   const [delivery, setDelivery] = useState("Push");
+
+  const router = useRouter();
 
   // Load notification preferences when Settings opens.
   useEffect(() => {
@@ -364,7 +366,10 @@ const Settings = () => {
         <Text style={styles.sectionLabel}>ACCOUNT & SECURITY</Text>
 
         <View style={styles.settingsCard}>
-          <Pressable style={styles.accountRow} onPress={showComingSoon}>
+          <Pressable
+            style={styles.accountRow}
+            onPress={() => router.push("/profile/change-password")}
+          >
             <View style={styles.iconCircle}>
               <Ionicons name="key-outline" size={19} color={colors.primary} />
             </View>
