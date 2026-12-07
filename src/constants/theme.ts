@@ -160,7 +160,7 @@ export const FontSizes = {
   button: 14, // Text displayed inside buttons.
 
   // Chat-specific text sizes.
-  chatName: 16, // Name of the person in the conversation.
+  chatName: 16, // Name of the person in the chat.
   chatMessage: 14, // Text inside sent and received message bubbles.
   chatPreview: 12, // Short message preview on the Chats screen.
   chatTime: 10, // Timestamps shown above messages.
