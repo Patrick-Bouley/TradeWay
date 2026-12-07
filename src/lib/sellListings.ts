@@ -1,6 +1,7 @@
 
 import { supabase } from "./supabase";
 import type { Category, Condition } from "../types/listing";
+import { File } from "expo-file-system";
 
 export const LISTING_IMAGES = "listing-images";
 
@@ -50,9 +51,11 @@ async function uploadPhoto(
   // path is under each users own folder
   const path = `${userId}/${Date.now()}-${index}.${extension}`;
 
-  // read the local photo file into raw bytes so Supabase can upload it.
-  const response = await fetch(uri);
-  const bytes = await response.arrayBuffer();
+  const bytes = await new File(uri).bytes();
+
+if (bytes.length === 0) {
+  throw new Error("The photo could not be read.");
+}
 
   const { error } = await supabase.storage
     .from(LISTING_IMAGES)
