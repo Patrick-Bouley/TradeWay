@@ -1,7 +1,7 @@
-
-import { supabase } from "./supabase";
-import type { Category, Condition } from "../types/listing";
 import { File } from "expo-file-system";
+import type { Category, Condition } from "../types/listing";
+import type { ListingChanges } from "./listings";
+import { supabase } from "./supabase";
 
 export const LISTING_IMAGES = "listing-images";
 
@@ -22,11 +22,11 @@ export type NewListing = {
 
 // used for a summary of drafts
 export type DraftListing = {
-    id: string;
-    title: string | null;
-    images: string[];
-    created_at: string;
-}
+  id: string;
+  title: string | null;
+  images: string[];
+  created_at: string;
+};
 
 // figure out the type of image
 function imageType(uri: string): { extension: string; type: string } {
@@ -53,9 +53,9 @@ async function uploadPhoto(
 
   const bytes = await new File(uri).bytes();
 
-if (bytes.length === 0) {
-  throw new Error("The photo could not be read.");
-}
+  if (bytes.length === 0) {
+    throw new Error("The photo could not be read.");
+  }
 
   const { error } = await supabase.storage
     .from(LISTING_IMAGES)
@@ -69,7 +69,7 @@ if (bytes.length === 0) {
   return { path, url: data.publicUrl };
 }
 
-// remove photos that were uploaded, 
+// remove photos that were uploaded,
 // used when saving the listing fails
 async function removePhotos(paths: string[]) {
   if (paths.length === 0) return;
@@ -114,6 +114,58 @@ export async function createListing(
   }
 }
 
+// Update a listing and its photos.
+// Existing photo URLs are kept, and only new local photos are uploaded.
+export async function updateListingPhotos(
+  userId: string,
+  listingId: string,
+  changes: ListingChanges,
+  photoUris: string[],
+): Promise<void> {
+  const uploaded: { path: string; url: string }[] = [];
+  const finalUrls: string[] = [];
+
+  try {
+    // Keep photos in the order chosen by the user.
+    for (let i = 0; i < photoUris.length; i++) {
+      const uri = photoUris[i];
+
+      // Photos already stored in Supabase don't need uploading again.
+      if (uri.startsWith("https://") || uri.startsWith("http://")) {
+        finalUrls.push(uri);
+      } else {
+        // Upload any new gallery or camera photos.
+        const photo = await uploadPhoto(userId, uri, i);
+        uploaded.push(photo);
+        finalUrls.push(photo.url);
+      }
+    }
+
+    // Update the listing only after all new photos have uploaded.
+    const { data, error } = await supabase
+      .from("listings")
+      .update({
+        ...changes,
+        images: finalUrls,
+      })
+      .eq("id", listingId)
+      .eq("seller_id", userId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw error;
+
+    // A missing row or denied update should not count as success.
+    if (!data) {
+      throw new Error("Listing could not be updated.");
+    }
+  } catch (error) {
+    // If saving fails, remove any newly uploaded photos.
+    await removePhotos(uploaded.map((photo) => photo.path));
+    throw error;
+  }
+}
+
 // load the signed-in user's drafts
 // drafts are summaries of the listings
 export async function getMyDrafts(userId: string): Promise<DraftListing[]> {
@@ -146,8 +198,8 @@ export async function getProfileLocation(userId: string): Promise<string> {
   }
 
   if (data === null || data === undefined) {
-    return "";    
-    }
+    return "";
+  }
   if (data.location === null || data.location === undefined) {
     return "";
   }
