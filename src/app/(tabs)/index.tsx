@@ -100,7 +100,10 @@ export default function Home() {
           setDisplayName(data.display_name ?? "");
           setMyListings(mine.filter((listing) => listing.status === "active"));
           setSavedCount(saved.length);
-          setFreshListings(fresh);
+          // Only show listings from other sellers in Fresh near you.
+          setFreshListings(
+            fresh.filter((listing) => listing.seller_id !== user.id),
+          );
         } catch (error) {
           console.log("Error loading Home:", error);
         } finally {
