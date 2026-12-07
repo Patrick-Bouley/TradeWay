@@ -71,6 +71,8 @@ function RootNavigator({ fontsLoaded }: { fontsLoaded: boolean }) {
 
       <Stack
         screenOptions={{
+          // Show only the back arrow, with no label, on every phone.
+          headerBackButtonDisplayMode: "minimal",
           headerStyle: {
             backgroundColor: colors.background,
           },
