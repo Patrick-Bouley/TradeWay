@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -19,134 +19,179 @@ import { BorderRadius, Fonts, FontSizes, Spacing } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
-  ChatMessage,
-  fetchChatHistoryCsv,
   fetchChatProfiles,
-  markChatRead,
-  mergeHistory,
-  parseHistoryRows,
-  resolvePartnerUid,
+  getConversation,
+  getMessages,
+  markConversationRead,
   sendChatMessage,
+  type ChatMessage,
 } from "@/lib/chats";
 
 /**
  * Chat detail page.
  *
- * The [id] route param is not a database id: it is the numeric product of
- * the two user uuids, so the partner is recovered by dividing the param by
- * the signed-in user's id (BigInt math, see lib/chats.ts).
+ * The [id] route parameter is the conversation UUID from Supabase.
+ * Messages are stored in the messages table and belong to a conversation.
+ * RLS allows only the buyer and seller to access their conversation.
  *
- * History loading (the core job): read the local copy, fetch csv-style
- * rows from the backend newer than the newest stored message, parse, merge,
- * render. Sending messages is out of scope: the composer renders inert for
- * design parity.
+ * Messages are refreshed while the chat is open.
+ * The signed-in user's messages appear on the right.
  */
 
-/** Quick replies render but do nothing (sending is out of scope). */
+// Quick replies fill the message box when selected.
 const QUICK_REPLIES = ["See you Saturday!", "Can we do Sunday?", "On my way"];
 
-/** Same tuple the merge dedupes on — unique per row, safe as a list key. */
-const messageKey = (m: ChatMessage) =>
-  `${m.sender}|${m.reader}|${m.msg}|${m.sent_at}`;
+// Each message has its own unique database ID.
+const messageKey = (message: ChatMessage) => message.id;
 
+// Display the date for message groups.
 const dayLabel = (iso: string) => {
   const date = new Date(iso);
+
   return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
 };
 
+// Display the time below each message.
 const timeLabel = (iso: string) => {
   const date = new Date(iso);
+
   return Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    : date.toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      });
 };
 
 const ChatDetail = () => {
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  // Signed-in user; the AuthGuard keeps chat screens signed-in only.
+  // Signed-in user.
   const { user } = useAuth();
   const me = user?.id;
 
-  // Shared Light/Dark theme from the app context.
+  // Shared Light/Dark theme.
   const { theme, colors } = useTheme();
   const isDark = theme === "dark";
 
   const insets = useSafeAreaInsets();
 
+  // Messages loaded from Supabase.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
   );
 
-  // The message being typed, and whether it is being sent.
+  // Message input and sending state.
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  // The other person's name (looked up from the profiles table).
+
+  // The other participant's display name.
   const [partnerName, setPartnerName] = useState<string | null>(null);
+
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
-  /** id / me -> partner uuid. Invalid or non-numeric ids surface as error. */
-  const partnerUid = useMemo(() => {
-    if (!me) return null;
+  // Load the message history for this conversation.
+  const load = useCallback(async () => {
+    if (!me || !id) return;
+
     try {
-      return resolvePartnerUid(String(id ?? ""), me);
-    } catch {
-      return null;
+      const history = await getMessages(id);
+
+      // Replace the message list instead of appending duplicates.
+      setMessages(history);
+      setStatus("ready");
+
+      // Mark incoming messages as read after loading them.
+      try {
+        await markConversationRead(id, me);
+      } catch (error) {
+        console.error("Unable to mark messages as read:", error);
+      }
+    } catch (error) {
+      console.error("Error loading chat:", error);
+      setStatus("error");
     }
   }, [id, me]);
 
-  const load = useCallback(async () => {
-    // Stay in the loading state until the auth context provides the user.
-    if (!me) return;
-    if (!partnerUid) {
-      setStatus("error");
-      return;
-    }
-    // Fetch the whole history each time. mergeHistory skips messages we
-    // already have, and this avoids missing messages because of time zones.
-    const csv = await fetchChatHistoryCsv(me, partnerUid, "");
-    const merged = await mergeHistory(me, partnerUid, parseHistoryRows(csv));
-    setMessages(merged);
-    // Bump last_read and clear unread only after a successful load.
-    await markChatRead(me, partnerUid);
-    setStatus("ready");
-  }, [me, partnerUid]);
-
+  // Load messages and refresh them while this screen is open.
   useEffect(() => {
+    if (!me || !id) return;
+
     load();
-    // Check for new messages every few seconds while the chat is open.
-    const timer = setInterval(load, 4000);
-    return () => clearInterval(timer);
-  }, [load]);
 
-  // Look up the other person's name.
+    // Check Supabase for new messages every four seconds.
+    const timer = setInterval(() => {
+      load();
+    }, 4000);
+
+    return () => clearInterval(timer);
+  }, [load, id, me]);
+
+  // Retrieve the other participant's name.
   useEffect(() => {
-    if (!partnerUid) return;
-    fetchChatProfiles([partnerUid]).then((profiles) =>
-      setPartnerName(profiles[partnerUid]?.displayName ?? null),
-    );
-  }, [partnerUid]);
+    if (!me || !id) return;
+
+    let active = true;
+
+    const loadPartner = async () => {
+      try {
+        // Both users access the same conversation record.
+        const conversation = await getConversation(id);
+
+        const partnerId =
+          conversation.buyer_id === me
+            ? conversation.seller_id
+            : conversation.buyer_id;
+
+        const profiles = await fetchChatProfiles([partnerId]);
+
+        if (active) {
+          setPartnerName(profiles[partnerId]?.displayName ?? "TradeWay user");
+        }
+      } catch (error) {
+        console.error("Error loading chat participant:", error);
+      }
+    };
+
+    loadPartner();
+
+    return () => {
+      active = false;
+    };
+  }, [id, me]);
 
   const headerName = partnerName ?? "Chat";
 
-  // Save the typed message, then show it in the list.
+  // Send the typed message to Supabase.
   const handleSend = async () => {
     const text = draft.trim();
-    if (!text || !me || !partnerUid || sending) return;
+
+    if (!text || !me || !id || sending) return;
 
     setSending(true);
+
     try {
-      setMessages(await sendChatMessage(me, partnerUid, text));
+      await sendChatMessage(id, me, text);
+
+      // Clear the message only after a successful send.
       setDraft("");
+
+      // Reload the saved messages from Supabase.
+      await load();
     } catch (error) {
-      console.log("send error:", error);
-      Alert.alert("Message not sent", "Please try again.");
+      console.error("Message not sent:", error);
+
+      Alert.alert(
+        "Message not sent",
+        error instanceof Error ? error.message : "Please try again.",
+      );
     } finally {
       setSending(false);
     }
   };
 
+  // Render each message in the conversation.
   const renderItem = ({
     item,
     index,
@@ -154,16 +199,21 @@ const ChatDetail = () => {
     item: ChatMessage;
     index: number;
   }) => {
-    const isMe = item.sender === me;
+    // The signed-in user's messages appear on the right.
+    const isMe = item.sender_id === me;
+
+    // Show a date divider when the day changes.
     const showDayDivider =
       index === 0 ||
-      dayLabel(messages[index - 1].sent_at) !== dayLabel(item.sent_at);
+      dayLabel(messages[index - 1].created_at) !== dayLabel(item.created_at);
 
     return (
       <View
         style={[
           styles.msgGroup,
-          { alignItems: isMe ? "flex-end" : "flex-start" },
+          {
+            alignItems: isMe ? "flex-end" : "flex-start",
+          },
         ]}
       >
         {showDayDivider && (
@@ -175,24 +225,22 @@ const ChatDetail = () => {
               ]}
             >
               <Text style={[styles.dayText, { color: colors.text }]}>
-                {dayLabel(item.sent_at)}
+                {dayLabel(item.created_at)}
               </Text>
             </View>
           </View>
         )}
 
-        {/* Outgoing: primary fill; incoming: elevated surface + outline border. */}
+        {/* Outgoing messages use primary, incoming messages use surface. */}
         <View
           style={[
             styles.bubble,
             isMe
               ? {
                   backgroundColor: colors.primary,
-                  // Softened bottom corner is not in theme.ts (hardcoded).
                   borderBottomRightRadius: 4,
                 }
               : {
-                  // Elevated surface (#FFFFFF / #2B2332) is not a token (hardcoded).
                   backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
                   borderWidth: 1,
                   borderColor: colors.outline,
@@ -203,30 +251,37 @@ const ChatDetail = () => {
           <Text
             style={[
               styles.bubbleText,
-              { color: isMe ? colors.onPrimary : colors.text },
+              {
+                color: isMe ? colors.onPrimary : colors.text,
+              },
             ]}
           >
-            {item.msg}
+            {item.content}
           </Text>
         </View>
 
-        {/* Read receipts have no column in the schema, so only the time shows. */}
+        {/* Show when the message was sent. */}
         <Text style={[styles.msgTime, { color: colors.secondaryText }]}>
-          {timeLabel(item.sent_at)}
+          {timeLabel(item.created_at)}
         </Text>
       </View>
     );
   };
 
+  // Loading state.
   if (status === "loading") {
     return (
       <View
         style={[
           styles.centerScreen,
-          { backgroundColor: colors.background, paddingTop: insets.top },
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top,
+          },
         ]}
       >
         <ActivityIndicator color={colors.primary} />
+
         <Text style={[styles.statusText, { color: colors.secondaryText }]}>
           Loading chat...
         </Text>
@@ -234,17 +289,25 @@ const ChatDetail = () => {
     );
   }
 
-  if (status === "error" || !partnerUid) {
+  // Invalid or inaccessible conversation.
+  if (status === "error" || !id) {
     return (
       <View
         style={[
           styles.centerScreen,
-          { backgroundColor: colors.background, paddingTop: insets.top },
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top,
+          },
         ]}
       >
         <Text style={[styles.statusText, { color: colors.secondaryText }]}>
-          Invalid chat link
+          Unable to load this conversation.
         </Text>
+
+        <Pressable onPress={() => router.back()} accessibilityRole="button">
+          <Text style={{ color: colors.primary }}>Go Back</Text>
+        </Pressable>
       </View>
     );
   }
@@ -253,7 +316,10 @@ const ChatDetail = () => {
     <KeyboardAvoidingView
       style={[
         styles.screen,
-        { backgroundColor: colors.background, paddingTop: insets.top },
+        {
+          backgroundColor: colors.background,
+          paddingTop: insets.top,
+        },
       ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
@@ -287,14 +353,13 @@ const ChatDetail = () => {
       {/* Message thread */}
       <FlatList
         ref={listRef}
-        // Always show the newest message at the bottom.
-        onContentSizeChange={() =>
-          listRef.current?.scrollToEnd({ animated: true })
-        }
         data={messages}
         keyExtractor={messageKey}
         renderItem={renderItem}
         contentContainerStyle={styles.threadContent}
+        onContentSizeChange={() =>
+          listRef.current?.scrollToEnd({ animated: true })
+        }
         ListEmptyComponent={
           <Text style={[styles.emptyText, { color: colors.secondaryText }]}>
             No messages yet
@@ -302,23 +367,28 @@ const ChatDetail = () => {
         }
       />
 
-      {/* Message box: type a message and tap send. */}
+      {/* Message box and quick replies */}
       <View
         style={[
           styles.composer,
-          { borderTopColor: colors.outline, paddingBottom: insets.bottom + 12 },
+          {
+            borderTopColor: colors.outline,
+            paddingBottom: insets.bottom + 12,
+          },
         ]}
       >
+        {/* Quick replies fill the input box. */}
         <View style={styles.quickReplyRow}>
           {QUICK_REPLIES.map((quickReply) => (
-            // Tapping a quick reply puts it in the message box.
             <Pressable
               key={quickReply}
               onPress={() => setDraft(quickReply)}
               accessibilityRole="button"
               style={[
                 styles.quickReplyChip,
-                { backgroundColor: colors.primaryContainer },
+                {
+                  backgroundColor: colors.primaryContainer,
+                },
               ]}
             >
               <Text style={[styles.quickReplyText, { color: colors.text }]}>
@@ -328,6 +398,7 @@ const ChatDetail = () => {
           ))}
         </View>
 
+        {/* Message input and send button */}
         <View style={styles.inputRow}>
           <TextInput
             value={draft}
@@ -340,13 +411,13 @@ const ChatDetail = () => {
             style={[
               styles.composerInput,
               {
-                // Elevated surface is not a token (hardcoded), same as bubbles.
                 backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
                 borderColor: colors.outline,
                 color: colors.text,
               },
             ]}
           />
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send message"
@@ -372,12 +443,14 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+
   centerScreen: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     gap: Spacing.small, // 8
   },
+
   statusText: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.body, // 14
@@ -391,7 +464,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
-  // 40px header buttons are not in theme.ts (hardcoded per guide.md).
+
+  // 40px header buttons are not in theme.ts.
   iconButton: {
     width: 40,
     height: 40,
@@ -399,6 +473,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+
   headerName: {
     flex: 1,
     fontFamily: Fonts.headingSemiBold,
@@ -410,40 +485,48 @@ const styles = StyleSheet.create({
     padding: Spacing.large, // 16
     gap: Spacing.medium, // 12
   },
+
   emptyText: {
     textAlign: "center",
     marginTop: Spacing.section, // 24
     fontFamily: Fonts.body,
     fontSize: FontSizes.body, // 14
   },
+
   msgGroup: {
     gap: 4,
   },
-  // Date pills use 12/4 padding and full radius (not in theme.ts, hardcoded).
+
+  // Date pills use 12/4 padding and full radius.
   dayDivider: {
     width: "100%",
     alignItems: "center",
   },
+
   dayPill: {
     paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 9999,
   },
+
   dayText: {
     fontFamily: Fonts.bodySemiBold,
     fontSize: FontSizes.secondary, // 12
   },
-  // 14/10 padding and the 82% width cap come from the design, not theme.ts (hardcoded).
+
+  // 14/10 padding and 82% width match the chat design.
   bubble: {
     maxWidth: "82%",
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: BorderRadius.card, // 16
   },
+
   bubbleText: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.chatMessage, // 14
   },
+
   msgTime: {
     fontFamily: Fonts.body,
     fontSize: FontSizes.chatTime, // 10
@@ -456,25 +539,30 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.small, // 8
     gap: Spacing.small, // 8
   },
+
   quickReplyRow: {
     flexDirection: "row",
     gap: Spacing.small, // 8
   },
+
   quickReplyChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 9999,
   },
+
   quickReplyText: {
     fontFamily: Fonts.bodySemiBold,
     fontSize: FontSizes.secondary, // 12
   },
+
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.small, // 8
   },
-  // 44px composer controls are not in theme.ts (hardcoded per guide.md).
+
+  // 44px composer controls match the chat design.
   composerButton: {
     width: 44,
     height: 44,
@@ -482,6 +570,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+
   composerInput: {
     flex: 1,
     minHeight: 44,
