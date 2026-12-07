@@ -15,8 +15,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Fonts, FontSizes, Spacing, BorderRadius, ControlHeight } from "@/constants/theme";
 import ChatCard from "@/components/chats/ChatCard";
 import {
+  ChatProfile,
   ChatSummary,
   fetchAvailableChatsCsv,
+  fetchChatProfiles,
   makeChatId,
   syncAvailableChats,
 } from "@/lib/chats";
@@ -63,6 +65,8 @@ const Chats = () => {
   const insets = useSafeAreaInsets();
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
+  // Names and pictures of the other people, keyed by user id.
+  const [profiles, setProfiles] = useState<Record<string, ChatProfile>>({});
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState<FilterType>("all");
   const [refreshing, setRefreshing] = useState(false);
@@ -70,7 +74,9 @@ const Chats = () => {
   const load = useCallback(async () => {
     if (!me) return;
     const rows = await fetchAvailableChatsCsv(me);
-    setChats(await syncAvailableChats(me, rows));
+    const list = await syncAvailableChats(me, rows);
+    setChats(list);
+    setProfiles(await fetchChatProfiles(list.map((c) => c.partner_id)));
   }, [me]);
 
   // Reload on focus (including when the signed-in user arrives) so unread
@@ -101,10 +107,10 @@ const Chats = () => {
       const matchesQuery =
         !q ||
         c.last_msg.toLowerCase().includes(q) ||
-        c.partner_id.toLowerCase().includes(q);
+        (profiles[c.partner_id]?.displayName ?? "").toLowerCase().includes(q);
       return matchesFilter && matchesQuery;
     });
-  }, [chats, query, activeFilter]);
+  }, [chats, profiles, query, activeFilter]);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
@@ -176,7 +182,11 @@ const Chats = () => {
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <ChatCard
-            user={{ id: item.partner_id }}
+            user={{
+              id: item.partner_id,
+              displayName: profiles[item.partner_id]?.displayName,
+              avatarUrl: profiles[item.partner_id]?.avatarUrl ?? undefined,
+            }}
             lastMessage={item.last_msg}
             timestamp={formatTimestamp(item.last_sent_at)}
             unreadCount={item.unread}

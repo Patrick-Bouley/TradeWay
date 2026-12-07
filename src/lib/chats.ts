@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+import { getAvatarUrl } from "@/lib/avatars";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -344,4 +345,76 @@ export const syncAvailableChats = async (
   }
 
   return listChats(meUid);
+};
+
+
+// ---------------------------------------------------------------------------
+// Sending messages
+// ---------------------------------------------------------------------------
+
+/**
+ * Send a message: save it in the all_histories table, then add it to the
+ * local history. Returns the updated history. Throws an error if it fails.
+ */
+export const sendChatMessage = async (
+  meUid: string,
+  partnerUid: string,
+  text: string,
+): Promise<ChatMessage[]> => {
+  const { data, error } = await supabase
+    .from("all_histories")
+    .insert({
+      sender: meUid,
+      reader: partnerUid,
+      msg: text,
+      sent_at: new Date().toISOString(),
+    })
+    .select("sender,reader,msg,sent_at");
+  if (error) throw error;
+
+  // Turn the saved row into a message and merge it like any other.
+  const rows = ((data ?? []) as HistoryRow[]).map(toCsvRow);
+  return mergeHistory(meUid, partnerUid, parseHistoryRows(rows));
+};
+
+// ---------------------------------------------------------------------------
+// Names and pictures
+// ---------------------------------------------------------------------------
+
+/** What the chat screens show for the other person. */
+export type ChatProfile = {
+  id: string;
+  displayName: string;
+  avatarUrl: string | null;
+};
+
+/**
+ * Look up the display names and pictures of some users in the profiles
+ * table. Returns an object keyed by user id.
+ */
+export const fetchChatProfiles = async (
+  ids: string[],
+): Promise<Record<string, ChatProfile>> => {
+  const profiles: Record<string, ChatProfile> = {};
+  if (ids.length === 0) return profiles;
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, display_name, avatar_url")
+    .in("id", ids);
+  if (error) {
+    console.log("fetchChatProfiles error:", error.message);
+    return profiles;
+  }
+
+  for (const row of data ?? []) {
+    // The picture is a file path, so turn it into a link we can show.
+    const avatarUrl = await getAvatarUrl(row.avatar_url).catch(() => null);
+    profiles[row.id] = {
+      id: row.id,
+      displayName: row.display_name,
+      avatarUrl,
+    };
+  }
+  return profiles;
 };

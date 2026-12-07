@@ -144,13 +144,7 @@ const ChatCard = ({
             source={{ uri: itemImageUrl }}
             style={[styles.thumb, { borderColor: colors.outline }]}
           />
-        ) : (
-          <View
-            style={[styles.thumb, styles.thumbFallback, { backgroundColor: colors.surfaceVariant }]}
-          >
-            <Ionicons name="image-outline" size={20} color={colors.secondaryText} />
-          </View>
-        )}
+        ) : null}
         {isUnread && (
           <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
             <Text style={[styles.unreadText, { color: colors.onPrimary }]}>{unreadCount}</Text>

@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,11 +19,12 @@ import { Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
 import {
   ChatMessage,
   fetchChatHistoryCsv,
+  fetchChatProfiles,
   markChatRead,
   mergeHistory,
   parseHistoryRows,
-  readHistory,
   resolvePartnerUid,
+  sendChatMessage,
 } from "@/lib/chats";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -73,6 +77,13 @@ const ChatDetail = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
+  // The message being typed, and whether it is being sent.
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  // The other person's name (looked up from the profiles table).
+  const [partnerName, setPartnerName] = useState<string | null>(null);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+
   /** id / me -> partner uuid. Invalid or non-numeric ids surface as error. */
   const partnerUid = useMemo(() => {
     if (!me) return null;
@@ -90,9 +101,9 @@ const ChatDetail = () => {
       setStatus("error");
       return;
     }
-    const local = await readHistory(me, partnerUid);
-    const newest = local.length > 0 ? local[local.length - 1].sent_at : "";
-    const csv = await fetchChatHistoryCsv(me, partnerUid, newest);
+    // Fetch the whole history each time. mergeHistory skips messages we
+    // already have, and this avoids missing messages because of time zones.
+    const csv = await fetchChatHistoryCsv(me, partnerUid, "");
     const merged = await mergeHistory(me, partnerUid, parseHistoryRows(csv));
     setMessages(merged);
     // Bump last_read and clear unread only after a successful load.
@@ -102,9 +113,36 @@ const ChatDetail = () => {
 
   useEffect(() => {
     load();
+    // Check for new messages every few seconds while the chat is open.
+    const timer = setInterval(load, 4000);
+    return () => clearInterval(timer);
   }, [load]);
 
-  const headerName = partnerUid ? `User ${partnerUid.slice(0, 8)}` : "Unknown";
+  // Look up the other person's name.
+  useEffect(() => {
+    if (!partnerUid) return;
+    fetchChatProfiles([partnerUid]).then((profiles) =>
+      setPartnerName(profiles[partnerUid]?.displayName ?? null),
+    );
+  }, [partnerUid]);
+
+  const headerName = partnerName ?? "Chat";
+
+  // Save the typed message, then show it in the list.
+  const handleSend = async () => {
+    const text = draft.trim();
+    if (!text || !me || !partnerUid || sending) return;
+
+    setSending(true);
+    try {
+      setMessages(await sendChatMessage(me, partnerUid, text));
+      setDraft("");
+    } catch {
+      Alert.alert("Message not sent", "Please try again.");
+    } finally {
+      setSending(false);
+    }
+  };
 
   const renderItem = ({ item, index }: { item: ChatMessage; index: number }) => {
     const isMe = item.sender === me;
@@ -182,7 +220,10 @@ const ChatDetail = () => {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+    <KeyboardAvoidingView
+      style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       {/* Sticky custom header: back, participant, options */}
       <View style={[styles.header, { borderBottomColor: colors.outline }]}>
         <Pressable
@@ -209,6 +250,9 @@ const ChatDetail = () => {
 
       {/* Message thread */}
       <FlatList
+        ref={listRef}
+        // Always show the newest message at the bottom.
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
         data={messages}
         keyExtractor={messageKey}
         renderItem={renderItem}
@@ -220,34 +264,29 @@ const ChatDetail = () => {
         }
       />
 
-      {/* Inert composer: sending is out of scope; rendered for design parity. */}
+      {/* Message box: type a message and tap send. */}
       <View style={[styles.composer, { borderTopColor: colors.outline, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.quickReplyRow}>
           {QUICK_REPLIES.map((quickReply) => (
-            <View
+            // Tapping a quick reply puts it in the message box.
+            <Pressable
               key={quickReply}
+              onPress={() => setDraft(quickReply)}
+              accessibilityRole="button"
               style={[styles.quickReplyChip, { backgroundColor: colors.primaryContainer }]}
             >
               <Text style={[styles.quickReplyText, { color: colors.text }]}>{quickReply}</Text>
-            </View>
+            </Pressable>
           ))}
         </View>
 
         <View style={styles.inputRow}>
-          <Pressable
-            accessibilityLabel="Send photo"
-            style={[styles.composerButton, { backgroundColor: colors.surface }]}
-          >
-            <Ionicons name="camera-outline" size={20} color={colors.text} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Suggest meetup location"
-            style={[styles.composerButton, { backgroundColor: colors.surface }]}
-          >
-            <Ionicons name="location-outline" size={20} color={colors.text} />
-          </Pressable>
           <TextInput
-            editable={false}
+            value={draft}
+            onChangeText={setDraft}
+            onSubmitEditing={handleSend}
+            returnKeyType="send"
+            maxLength={500}
             placeholder="Message..."
             placeholderTextColor={colors.secondaryText}
             style={[
@@ -261,14 +300,20 @@ const ChatDetail = () => {
             ]}
           />
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Send message"
-            style={[styles.composerButton, { backgroundColor: colors.primary }]}
+            onPress={handleSend}
+            disabled={!draft.trim() || sending}
+            style={[
+              styles.composerButton,
+              { backgroundColor: colors.primary, opacity: !draft.trim() || sending ? 0.5 : 1 },
+            ]}
           >
             <Ionicons name="send" size={18} color={colors.onPrimary} />
           </Pressable>
         </View>
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
