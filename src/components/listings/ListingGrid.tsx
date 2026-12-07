@@ -11,6 +11,7 @@ type Props = {
   loading: boolean;
   header: ReactElement; // shown above the cards (the search bar)
   empty: ReactElement; // shown when there are no cards
+  showStatus?: boolean; //Shows thew status of the listing on the card. Defaults to false.
 };
 
 // Shows the listings in two columns.
@@ -19,6 +20,7 @@ export default function ListingGrid({
   loading,
   header,
   empty,
+  showStatus = false,
 }: Props) {
   const { colors } = useTheme();
 
@@ -46,7 +48,7 @@ export default function ListingGrid({
       }
       renderItem={({ item }) => (
         <View style={styles.cell}>
-          {item && <ListingCard listing={item} />}
+          {item && <ListingCard listing={item} showStatus={showStatus} />}
         </View>
       )}
     />
