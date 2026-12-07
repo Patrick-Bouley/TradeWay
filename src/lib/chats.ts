@@ -128,7 +128,6 @@ export async function getMessages(
   return data ?? [];
 }
 
-
 export async function sendChatMessage(
   conversationId: string,
   senderId: string,
@@ -189,6 +188,20 @@ export async function sendChatMessage(
   return data;
 }
 
+// Permanently delete a conversation and its messages for both users.
+// Supabase verifies that the signed-in user is a participant.
+export async function deleteConversation(
+  conversationId: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("delete_conversation", {
+    p_conversation_id: conversationId,
+  });
+
+  if (error) {
+    console.error("Unable to delete conversation:", error);
+    throw error;
+  }
+}
 
 // Only the recipient may change read_at, enforced by column grants and RLS.
 export async function markConversationRead(

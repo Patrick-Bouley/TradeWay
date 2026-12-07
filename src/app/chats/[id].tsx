@@ -19,6 +19,7 @@ import { BorderRadius, Fonts, FontSizes, Spacing } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
+  deleteConversation,
   fetchChatProfiles,
   getConversation,
   getMessages,
@@ -37,9 +38,6 @@ import {
  * Messages are refreshed while the chat is open.
  * The signed-in user's messages appear on the right.
  */
-
-// Quick replies fill the message box when selected.
-const QUICK_REPLIES = ["See you Saturday!", "Can we do Sunday?", "On my way"];
 
 // Each message has its own unique database ID.
 const messageKey = (message: ChatMessage) => message.id;
@@ -82,9 +80,10 @@ const ChatDetail = () => {
     "loading",
   );
 
-  // Message input and sending state.
+  // Message input, deleting, and sending state.
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   // The other participant's display name.
   const [partnerName, setPartnerName] = useState<string | null>(null);
@@ -189,6 +188,45 @@ const ChatDetail = () => {
     } finally {
       setSending(false);
     }
+  };
+
+  // Delete the conversation and its messages for both participants.
+  const handleDeleteChat = () => {
+    if (!id || deleting) return;
+
+    Alert.alert(
+      "Delete Conversation?",
+      "This will permanently delete the conversation and all its messages for both you and the other person. This cannot be undone.",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+
+            try {
+              await deleteConversation(id);
+
+              // Return to the Chats tab after deletion.
+              router.replace("/(tabs)/chats");
+            } catch (error) {
+              console.error("Delete conversation failed:", error);
+
+              Alert.alert(
+                "Unable to delete",
+                "The conversation could not be deleted. Please try again.",
+              );
+
+              setDeleting(false);
+            }
+          },
+        },
+      ],
+    );
   };
 
   // Render each message in the conversation.
@@ -341,9 +379,12 @@ const ChatDetail = () => {
           {headerName}
         </Text>
 
+        {/* Delete conversation option */}
         <Pressable
+          onPress={handleDeleteChat}
+          disabled={deleting}
           accessibilityRole="button"
-          accessibilityLabel="Chat options"
+          accessibilityLabel="Delete conversation"
           style={[styles.iconButton, { backgroundColor: colors.surface }]}
         >
           <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
@@ -377,27 +418,6 @@ const ChatDetail = () => {
           },
         ]}
       >
-        {/* Quick replies fill the input box. */}
-        <View style={styles.quickReplyRow}>
-          {QUICK_REPLIES.map((quickReply) => (
-            <Pressable
-              key={quickReply}
-              onPress={() => setDraft(quickReply)}
-              accessibilityRole="button"
-              style={[
-                styles.quickReplyChip,
-                {
-                  backgroundColor: colors.primaryContainer,
-                },
-              ]}
-            >
-              <Text style={[styles.quickReplyText, { color: colors.text }]}>
-                {quickReply}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
         {/* Message input and send button */}
         <View style={styles.inputRow}>
           <TextInput
@@ -538,22 +558,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.large, // 16
     paddingTop: Spacing.small, // 8
     gap: Spacing.small, // 8
-  },
-
-  quickReplyRow: {
-    flexDirection: "row",
-    gap: Spacing.small, // 8
-  },
-
-  quickReplyChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 9999,
-  },
-
-  quickReplyText: {
-    fontFamily: Fonts.bodySemiBold,
-    fontSize: FontSizes.secondary, // 12
   },
 
   inputRow: {
