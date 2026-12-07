@@ -1,10 +1,18 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import EmptyListings from "../../components/listings/EmptyListings";
 import ListingGrid from "../../components/listings/ListingGrid";
-import { Colors, Fonts, FontSizes, Spacing } from "../../constants/theme";
+import {
+  BorderRadius,
+  Colors,
+  ControlHeight,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { getSavedListings } from "../../lib/listings";
@@ -68,12 +76,34 @@ const SavedListings = () => {
   // Header displayed above the listing grid.
   const header = (
     <View style={styles.header}>
-      <Text style={styles.pageTitle}>Saved Listings</Text>
+      {/* Page heading */}
+      <View style={styles.headerText}>
+        <Text style={styles.pageTitle}>Saved Listings</Text>
+        <Text style={styles.subtitle}>
+          Keep track of items you're interested in on TradeWay.
+        </Text>
+      </View>
 
-      <Text style={styles.subtitle}>Items you've bookmarked on TradeWay.</Text>
+      {/* Browse for more listings */}
+      <Pressable
+        style={styles.browseButton}
+        onPress={() => router.push("/browse")}
+        accessibilityRole="button"
+        accessibilityLabel="Browse listings"
+      >
+        <Ionicons name="search-outline" size={20} color={colors.onPrimary} />
+        <Text style={styles.browseButtonText}>Browse Listings</Text>
+      </Pressable>
 
+      {/* Saved listings count */}
       {!loading && !errorMessage && (
-        <Text style={styles.countText}>{listings.length} saved items</Text>
+        <View style={styles.countRow}>
+          <Ionicons name="bookmark" size={16} color={colors.primary} />
+          <Text style={styles.countText}>
+            {listings.length} saved{" "}
+            {listings.length === 1 ? "listing" : "listings"}
+          </Text>
+        </View>
       )}
 
       {errorMessage ? (
@@ -104,6 +134,7 @@ const SavedListings = () => {
         loading={loading}
         header={header}
         empty={empty}
+        showStatus
       />
     </View>
   );
@@ -119,34 +150,61 @@ const createStyles = (colors: typeof Colors.light) =>
       backgroundColor: colors.background,
     },
 
+    // Page header
     header: {
+      gap: Spacing.medium,
       marginBottom: Spacing.section,
     },
-
+    headerText: {
+      gap: 4,
+    },
     pageTitle: {
       fontFamily: Fonts.headingBold,
       fontSize: FontSizes.pageTitle,
       color: colors.text,
-      marginBottom: Spacing.small,
     },
-
     subtitle: {
       fontFamily: Fonts.body,
       fontSize: FontSizes.body,
       color: colors.secondaryText,
-      marginBottom: Spacing.medium,
+      lineHeight: 20,
     },
 
+    // Browse Listings button
+    browseButton: {
+      minHeight: ControlHeight,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.small,
+      paddingHorizontal: Spacing.large,
+      borderRadius: BorderRadius.button,
+      backgroundColor: colors.primary,
+    },
+    browseButtonText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.button,
+      color: colors.onPrimary,
+    },
+
+    // Saved listings count
+    countRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.small,
+      marginTop: Spacing.small,
+    },
     countText: {
       fontFamily: Fonts.headingSemiBold,
       fontSize: FontSizes.body,
       color: colors.primary,
     },
 
+    // Database errors
     errorText: {
       fontFamily: Fonts.body,
       fontSize: FontSizes.secondary,
       color: colors.error,
-      marginTop: Spacing.medium,
+      marginTop: Spacing.small,
     },
   });

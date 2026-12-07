@@ -9,10 +9,10 @@ export type CameraPermission = "unknown" | "granted" | "denied";
 
 // holds the selected photos and handles the camera permission flow
 // the first photo in the list is always the cover photo
-export function useListingPhotos() {
+export function useListingPhotos(initialPhotos: string[] = []) {
 
-  // selected photos before they are uploaded.
-  const [photos, setPhotos] = useState<string[]>([]);
+  // Start with existing photos when editing a listing.
+const [photos, setPhotos] = useState<string[]>(initialPhotos);
 
   // turn expo permission response into the three states
   const [permissionResponse, requestPermission] = ImagePicker.useCameraPermissions();

@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -104,11 +105,30 @@ const MyListings = () => {
   // Header passed into Sebastian's ListingGrid.
   const header = (
     <View style={styles.header}>
-      <Text style={styles.pageTitle}>My Listings</Text>
+      {/* Page heading */}
+      <View style={styles.headerRow}>
+        <View style={styles.headerText}>
+          <Text style={styles.pageTitle}>My Listings</Text>
+          <Text style={styles.subtitle}>
+            Manage the items you've listed on TradeWay.
+          </Text>
+        </View>
+      </View>
 
-      <Text style={styles.subtitle}>
-        Manage the items you've listed on TradeWay.
-      </Text>
+      {/* Create a new listing */}
+      <Pressable
+        style={styles.createButton}
+        onPress={() => router.push("/sell")}
+        accessibilityRole="button"
+        accessibilityLabel="Create a new listing"
+      >
+        <Ionicons
+          name="add-circle-outline"
+          size={20}
+          color={colors.onPrimary}
+        />
+        <Text style={styles.createButtonText}>Create Listing</Text>
+      </Pressable>
 
       {/* Status filters */}
       <View style={styles.filterRow}>
@@ -120,6 +140,8 @@ const MyListings = () => {
               key={filter}
               onPress={() => setSelectedFilter(filter)}
               style={[styles.filterButton, selected && styles.selectedFilter]}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
             >
               <Text
                 style={[
@@ -127,13 +149,28 @@ const MyListings = () => {
                   selected && styles.selectedFilterText,
                 ]}
               >
-                {filter.charAt(0).toUpperCase() + filter.slice(1)} (
-                {getFilterCount(filter)})
+                {filter.charAt(0).toUpperCase() + filter.slice(1)}
+              </Text>
+
+              <Text
+                style={[
+                  styles.filterCount,
+                  selected && styles.selectedFilterText,
+                ]}
+              >
+                {getFilterCount(filter)}
               </Text>
             </Pressable>
           );
         })}
       </View>
+
+      {/* Current filter summary */}
+      <Text style={styles.resultsText}>
+        {visibleListings.length}{" "}
+        {selectedFilter === "all" ? "total" : selectedFilter}{" "}
+        {visibleListings.length === 1 ? "listing" : "listings"}
+      </Text>
 
       {errorMessage ? (
         <Text style={styles.errorText}>{errorMessage}</Text>
@@ -170,6 +207,7 @@ const MyListings = () => {
         loading={loading}
         header={header}
         empty={empty}
+        showStatus
       />
     </View>
   );
@@ -177,7 +215,6 @@ const MyListings = () => {
 
 export default MyListings;
 
-// Use the same theme constants as Profile and Settings.
 const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
     container: {
@@ -185,31 +222,60 @@ const createStyles = (colors: typeof Colors.light) =>
       backgroundColor: colors.background,
     },
 
+    // Page header
     header: {
+      gap: Spacing.medium,
       marginBottom: Spacing.section,
     },
-
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    headerText: {
+      flex: 1,
+      gap: 4,
+    },
     pageTitle: {
       fontFamily: Fonts.headingBold,
       fontSize: FontSizes.pageTitle,
       color: colors.text,
-      marginBottom: Spacing.small,
     },
-
     subtitle: {
       fontFamily: Fonts.body,
       fontSize: FontSizes.body,
       color: colors.secondaryText,
-      marginBottom: Spacing.large,
+      lineHeight: 20,
     },
 
+    // Create Listing button
+    createButton: {
+      minHeight: 48,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.small,
+      paddingHorizontal: Spacing.large,
+      borderRadius: BorderRadius.button,
+      backgroundColor: colors.primary,
+    },
+    createButtonText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.button,
+      color: colors.onPrimary,
+    },
+
+    // Listing status filters
     filterRow: {
       flexDirection: "row",
       flexWrap: "wrap",
       gap: Spacing.small,
     },
-
     filterButton: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
       paddingHorizontal: Spacing.medium,
       paddingVertical: Spacing.small,
       borderRadius: BorderRadius.button,
@@ -217,26 +283,34 @@ const createStyles = (colors: typeof Colors.light) =>
       borderWidth: 1,
       borderColor: colors.outline,
     },
-
     selectedFilter: {
       backgroundColor: colors.primary,
       borderColor: colors.primary,
     },
-
     filterText: {
       fontFamily: Fonts.headingSemiBold,
       fontSize: FontSizes.secondary,
       color: colors.text,
     },
-
+    filterCount: {
+      fontFamily: Fonts.bodySemiBold,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+    },
     selectedFilterText: {
       color: colors.onPrimary,
     },
 
+    // Listing count and errors
+    resultsText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
+      color: colors.secondaryText,
+    },
     errorText: {
       fontFamily: Fonts.body,
       fontSize: FontSizes.secondary,
       color: colors.error,
-      marginTop: Spacing.medium,
+      marginTop: Spacing.small,
     },
   });

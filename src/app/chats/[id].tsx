@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -20,15 +20,34 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import {
   ChatMessage,
+  fetchChatHistoryCsv,
   fetchChatProfiles,
-  getConversation,
-  getMessages,
-  markConversationRead,
+  markChatRead,
+  mergeHistory,
+  parseHistoryRows,
+  resolvePartnerUid,
   sendChatMessage,
 } from "@/lib/chats";
 
-/** Chat detail: [id] is a real conversations.id UUID from Supabase. */
+/**
+ * Chat detail page.
+ *
+ * The [id] route param is not a database id: it is the numeric product of
+ * the two user uuids, so the partner is recovered by dividing the param by
+ * the signed-in user's id (BigInt math, see lib/chats.ts).
+ *
+ * History loading (the core job): read the local copy, fetch csv-style
+ * rows from the backend newer than the newest stored message, parse, merge,
+ * render. Sending messages is out of scope: the composer renders inert for
+ * design parity.
+ */
+
+/** Quick replies render but do nothing (sending is out of scope). */
 const QUICK_REPLIES = ["See you Saturday!", "Can we do Sunday?", "On my way"];
+
+/** Same tuple the merge dedupes on — unique per row, safe as a list key. */
+const messageKey = (m: ChatMessage) =>
+  `${m.sender}|${m.reader}|${m.msg}|${m.sent_at}`;
 
 const dayLabel = (iso: string) => {
   const date = new Date(iso);
@@ -67,62 +86,61 @@ const ChatDetail = () => {
   const [partnerName, setPartnerName] = useState<string | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
-  const [partnerUid, setPartnerUid] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!me || !id) return;
+  /** id / me -> partner uuid. Invalid or non-numeric ids surface as error. */
+  const partnerUid = useMemo(() => {
+    if (!me) return null;
     try {
-      // This SELECT is protected by the conversation RLS policy.
-      const conversation = await getConversation(id);
-      const partner =
-        conversation.buyer_id === me
-          ? conversation.seller_id
-          : conversation.buyer_id;
-      if (conversation.buyer_id !== me && conversation.seller_id !== me) {
-        throw new Error("You are not a participant in this conversation.");
-      }
-      setPartnerUid(partner);
-
-      const rows = await getMessages(id);
-      setMessages(rows);
-      // Clear unread messages for the current recipient only.
-      await markConversationRead(id, me);
-      setStatus("ready");
-    } catch (error) {
-      console.log("Could not load chat:", error);
-      setStatus("error");
+      return resolvePartnerUid(String(id ?? ""), me);
+    } catch {
+      return null;
     }
   }, [id, me]);
 
+  const load = useCallback(async () => {
+    // Stay in the loading state until the auth context provides the user.
+    if (!me) return;
+    if (!partnerUid) {
+      setStatus("error");
+      return;
+    }
+    // Fetch the whole history each time. mergeHistory skips messages we
+    // already have, and this avoids missing messages because of time zones.
+    const csv = await fetchChatHistoryCsv(me, partnerUid, "");
+    const merged = await mergeHistory(me, partnerUid, parseHistoryRows(csv));
+    setMessages(merged);
+    // Bump last_read and clear unread only after a successful load.
+    await markChatRead(me, partnerUid);
+    setStatus("ready");
+  }, [me, partnerUid]);
+
   useEffect(() => {
     load();
+    // Check for new messages every few seconds while the chat is open.
     const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
   }, [load]);
 
+  // Look up the other person's name.
   useEffect(() => {
     if (!partnerUid) return;
-    fetchChatProfiles([partnerUid])
-      .then((profiles) =>
-        setPartnerName(profiles[partnerUid]?.displayName ?? null),
-      )
-      .catch(() => setPartnerName(null));
+    fetchChatProfiles([partnerUid]).then((profiles) =>
+      setPartnerName(profiles[partnerUid]?.displayName ?? null),
+    );
   }, [partnerUid]);
 
   const headerName = partnerName ?? "Chat";
 
-  // Send to Supabase, then reload the saved history.
+  // Save the typed message, then show it in the list.
   const handleSend = async () => {
     const text = draft.trim();
-    if (!text || !me || !id || sending) return;
+    if (!text || !me || !partnerUid || sending) return;
 
     setSending(true);
     try {
-      await sendChatMessage(id, me, text);
+      setMessages(await sendChatMessage(me, partnerUid, text));
       setDraft("");
-      await load();
     } catch (error) {
-      console.log("Message not sent:", error);
+      console.log("send error:", error);
       Alert.alert("Message not sent", "Please try again.");
     } finally {
       setSending(false);
@@ -136,10 +154,10 @@ const ChatDetail = () => {
     item: ChatMessage;
     index: number;
   }) => {
-    const isMe = item.sender_id === me;
+    const isMe = item.sender === me;
     const showDayDivider =
       index === 0 ||
-      dayLabel(messages[index - 1].created_at) !== dayLabel(item.created_at);
+      dayLabel(messages[index - 1].sent_at) !== dayLabel(item.sent_at);
 
     return (
       <View
@@ -157,7 +175,7 @@ const ChatDetail = () => {
               ]}
             >
               <Text style={[styles.dayText, { color: colors.text }]}>
-                {dayLabel(item.created_at)}
+                {dayLabel(item.sent_at)}
               </Text>
             </View>
           </View>
@@ -188,13 +206,13 @@ const ChatDetail = () => {
               { color: isMe ? colors.onPrimary : colors.text },
             ]}
           >
-            {item.content}
+            {item.msg}
           </Text>
         </View>
 
-        {/* Show each message's time; unread tracking uses read_at in Supabase. */}
+        {/* Read receipts have no column in the schema, so only the time shows. */}
         <Text style={[styles.msgTime, { color: colors.secondaryText }]}>
-          {timeLabel(item.created_at)}
+          {timeLabel(item.sent_at)}
         </Text>
       </View>
     );
@@ -216,7 +234,7 @@ const ChatDetail = () => {
     );
   }
 
-  if (status === "error") {
+  if (status === "error" || !partnerUid) {
     return (
       <View
         style={[
@@ -225,7 +243,7 @@ const ChatDetail = () => {
         ]}
       >
         <Text style={[styles.statusText, { color: colors.secondaryText }]}>
-          Conversation unavailable
+          Invalid chat link
         </Text>
       </View>
     );
@@ -274,7 +292,7 @@ const ChatDetail = () => {
           listRef.current?.scrollToEnd({ animated: true })
         }
         data={messages}
-        keyExtractor={(item) => item.id}
+        keyExtractor={messageKey}
         renderItem={renderItem}
         contentContainerStyle={styles.threadContent}
         ListEmptyComponent={

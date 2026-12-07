@@ -66,11 +66,19 @@ export async function updateListing(
   id: string,
   changes: ListingChanges,
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("listings")
     .update(changes)
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
+
   if (error) throw error;
+
+  // Don't report success when no listing was updated.
+  if (!data) {
+    throw new Error("Listing not found or update not permitted.");
+  }
 }
 
 // Get listings created by one user, including drafts and sold items.
