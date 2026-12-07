@@ -1,6 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import type { ComponentProps } from "react";
-import { StyleSheet, Text, TextInput, View, type TextInputProps } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from "react-native";
 
 import {
   BorderRadius,
@@ -60,33 +66,49 @@ const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
     // box around the input.
     box: {
-      flexDirection: "row", 
+      flexDirection: "row",
       alignItems: "center",
+      minHeight: ControlHeight,
+      paddingHorizontal: Spacing.medium,
+      gap: Spacing.small,
       borderWidth: 1,
       borderColor: colors.outline,
+      borderRadius: BorderRadius.input,
       backgroundColor: colors.background,
     },
+
     // extra style for the desc
     multilineBox: {
-      alignItems: "flex-start", 
+      alignItems: "flex-start",
     },
+
     // the input inside the box.
     input: {
-      flex: 1, 
+      flex: 1,
+      minWidth: 0,
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.body,
       color: colors.text,
+      paddingVertical: Spacing.medium,
     },
+
     // extra style for the desc input
     multilineInput: {
-      minHeight: 100, 
-      textAlignVertical: "top", 
+      minHeight: 100,
+      textAlignVertical: "top",
     },
+
     // "$" before the price
     prefix: {
+      fontFamily: Fonts.bodySemiBold,
+      fontSize: FontSizes.body,
       color: colors.primary,
     },
+
     // "CAD" after the price
     suffix: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
     },
   });
-
