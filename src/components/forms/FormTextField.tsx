@@ -58,14 +58,14 @@ export default function FormTextField({ control, name, label, multiline, keyboar
 
 const styles = StyleSheet.create({
   wrapper: { marginBottom: Spacing.large },
-  label: { fontFamily: Fonts.bodySemiBold, fontSize: FontSizes.body, marginBottom: Spacing.small },
+  label: { fontFamily: Fonts.headingSemiBold, fontSize: FontSizes.body, marginBottom: Spacing.small },
   input: {
     minHeight: ControlHeight,
     borderWidth: 1,
     borderRadius: BorderRadius.input,
     paddingHorizontal: Spacing.large,
     fontFamily: Fonts.body,
-    fontSize: FontSizes.cardTitle,
+    fontSize: FontSizes.body,
   },
   multiline: { minHeight: 120, paddingTop: Spacing.medium, textAlignVertical: "top" },
   error: { fontFamily: Fonts.body, fontSize: FontSizes.secondary, marginTop: 4 },

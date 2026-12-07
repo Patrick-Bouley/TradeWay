@@ -79,7 +79,7 @@ const createStyles = (colors: typeof Colors.light) =>
     },
 
     input: {
-      backgroundColor: colors.background,
+      backgroundColor: colors.surface,
       color: colors.text,
       minHeight: ControlHeight,
       borderWidth: 1,

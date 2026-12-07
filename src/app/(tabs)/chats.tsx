@@ -52,8 +52,7 @@ const Chats = () => {
   const me = user?.id;
 
   // Shared Light/Dark theme from the app context.
-  const { theme, colors } = useTheme();
-  const isDark = theme === "dark";
+ const { colors } = useTheme();
 
   const insets = useSafeAreaInsets();
 
@@ -145,7 +144,7 @@ const Chats = () => {
             styles.searchBox,
             // Elevated surface (#FFFFFF / #2B2332) is not a theme.ts token (hardcoded).
             {
-              backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
+              backgroundColor: colors.surface,
               borderColor: colors.outline,
             },
           ]}
@@ -269,7 +268,7 @@ const styles = StyleSheet.create({
   // 11px label is not in theme.ts (hardcoded per guide.md label-sm).
   unreadPillText: {
     fontFamily: Fonts.bodySemiBold,
-    fontSize: 11,
+    fontSize: FontSizes.badge,
     fontVariant: ["tabular-nums"],
   },
   searchBox: {

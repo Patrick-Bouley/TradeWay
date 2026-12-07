@@ -68,9 +68,7 @@ const ChatDetail = () => {
   const { user } = useAuth();
   const me = user?.id;
 
-  // Shared Light/Dark theme.
-  const { theme, colors } = useTheme();
-  const isDark = theme === "dark";
+  const { colors } = useTheme();
 
   const insets = useSafeAreaInsets();
 
@@ -279,7 +277,7 @@ const ChatDetail = () => {
                   borderBottomRightRadius: 4,
                 }
               : {
-                  backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
+                  backgroundColor: colors.surface,
                   borderWidth: 1,
                   borderColor: colors.outline,
                   borderBottomLeftRadius: 4,
@@ -408,7 +406,7 @@ const ChatDetail = () => {
         }
       />
 
-      {/* Message box and quick replies */}
+      {/* Message input and send button */}
       <View
         style={[
           styles.composer,
@@ -431,7 +429,7 @@ const ChatDetail = () => {
             style={[
               styles.composerInput,
               {
-                backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
+                backgroundColor: colors.surface,
                 borderColor: colors.outline,
                 color: colors.text,
               },

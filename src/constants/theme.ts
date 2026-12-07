@@ -119,6 +119,8 @@ export const BorderRadius = {
   input: 12, // Text inputs, search fields, and dropdowns.
   button: 12, // Buttons and other pressable controls.
   card: 16, // Profile cards, listing cards, and grouped sections.
+  smallBadge: 6, // Compact status badges.
+  thumbnail: 8, // Small listing images in chat cards.
 };
 
 /*
@@ -158,6 +160,7 @@ export const FontSizes = {
   body: 14, // General text, descriptions, and information.
   secondary: 12, // Smaller subtitles, hints, and less important text.
   button: 14, // Text displayed inside buttons.
+  badge: 11, // Smaller text for unread badges.
 
   // Chat-specific text sizes.
   chatName: 16, // Name of the person in the chat.

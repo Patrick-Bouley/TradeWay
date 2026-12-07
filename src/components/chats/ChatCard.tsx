@@ -5,22 +5,15 @@ import { Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
 import { useTheme } from "@/context/ThemeContext";
 
 /**
- * Chat profile card for the chats list.
+ * Shared chat card used by the Chats tab and Home's Recent Chats section.
  *
- * One row = the other participant + a preview of the chat.
- * Visual reference: guide.md (Screen 1) and chats.html.
- *
- * Assumptions until the data layer exists:
- * - `user` will eventually come from the auth context / a users table.
- *   `displayName` and `avatarUrl` are optional; missing images fall back
- *   to Expo icons (person / image).
- * - Item info (`itemTitle`, `itemPrice`, `itemImageUrl`) is optional
- *   placeholder data; the histories table has no listing columns yet.
- * - `meetupConfirmed` has no source in the schema yet; it renders the
- *   green "Meetup set" badge from the design when set.
+ * Shows the other participant, their latest message, and optional listing
+ * details from the current Supabase conversations/messages data.
+ * Missing photos fall back to an icon. Unread messages are highlighted.
+ * The meetup badge is optional and only shown when explicitly provided.
  */
 
-/** Shape we expect a participant object to have (mirrors a future auth/user object). */
+// Basic information about the other participant.
 export interface ChatUser {
   id: string;
   displayName?: string;
@@ -215,7 +208,7 @@ const styles = StyleSheet.create({
   meetupBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: BorderRadius.smallBadge,
   },
   meetupText: {
     fontFamily: Fonts.bodySemiBold,
@@ -237,7 +230,7 @@ const styles = StyleSheet.create({
   thumb: {
     width: 44,
     height: 44,
-    borderRadius: 8,
+    borderRadius: BorderRadius.thumbnail,
     borderWidth: 1,
   },
   thumbFallback: {
@@ -255,7 +248,7 @@ const styles = StyleSheet.create({
   },
   unreadText: {
     fontFamily: Fonts.bodyBold,
-    fontSize: 11, // guide.md unread badge text (hardcoded)
+    fontSize: FontSizes.badge,
     fontVariant: ["tabular-nums"],
   },
 });
