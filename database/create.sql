@@ -1,41 +1,9 @@
--- TradeWay | Existing database chat permissions and delete RPC update
--- Safe for the CURRENT schema with conversations, messages.content and read_at.
--- Does NOT recreate tables, clear rows, touch all_histories, or change other app policies.
--- Run in Supabase SQL Editor after taking a backup and reviewing policies.
-
-begin;
-
-alter table public.conversations enable row level security;
-alter table public.messages enable row level security;
-
--- One buyer can have one conversation per listing. Existing duplicates
--- will cause a clear error; inspect them rather than blindly deleting data.
-create unique index if not exists conversations_listing_buyer_unique_idx
-  on public.conversations (listing_id, buyer_id);
-
--- Remove only known old conversation INSERT policy variants.
-drop policy if exists "Buyers can start conversations" on public.conversations;
-drop policy if exists "Buyers can start conversations for active listings" on public.conversations;
-create policy "Buyers can start conversations for active listings"
-  on public.conversations for insert to authenticated
-  with check (
-    buyer_id = (select auth.uid())
-    and buyer_id <> seller_id
-    and exists (
-      select 1 from public.listings l
-      where l.id = conversations.listing_id
-        and l.seller_id = conversations.seller_id
-        and l.status = 'active'
+      where c.id = conversation_id
+        and ((select auth.uid()) = c.buyer_id or (select auth.uid()) = c.seller_id)
     )
   );
 
--- Stop ordinary clients updating message content, sender or timestamps.
-revoke update on public.messages from PUBLIC, anon, authenticated;
-grant select, insert on public.conversations to authenticated;
-grant select, insert on public.messages to authenticated;
-grant update (read_at) on public.messages to authenticated;
-
-drop policy if exists "Recipients can mark messages as read" on public.messages;
+-- Recipients can only change read_at, thanks to the column-level grant.
 create policy "Recipients can mark messages as read"
   on public.messages for update to authenticated
   using (
@@ -55,10 +23,14 @@ create policy "Recipients can mark messages as read"
     )
   );
 
-revoke update, delete on public.conversations from PUBLIC, anon, authenticated;
-revoke delete on public.messages from PUBLIC, anon, authenticated;
+-- ============================================================
+-- 4. PERMANENT CONVERSATION DELETION (BUYER OR SELLER)
+-- ============================================================
 
-create or replace function public.delete_conversation(p_conversation_id uuid)
+-- The app calls supabase.rpc('delete_conversation', {p_conversation_id: id}).
+-- Using a SECURITY DEFINER here permits deletion without granting the
+-- app direct DELETE access; participant check below is mandatory.
+create function public.delete_conversation(p_conversation_id uuid)
 returns void
 language plpgsql
 security definer
@@ -83,5 +55,54 @@ $$;
 
 revoke execute on function public.delete_conversation(uuid) from PUBLIC, anon, authenticated;
 grant execute on function public.delete_conversation(uuid) to authenticated;
+
+-- ============================================================
+-- 5. STORAGE: PUBLIC IMAGES; UPLOAD/CHANGE ONLY OWN FOLDER
+-- ============================================================
+
+-- Public URLs work for anyone; the SELECT policy below is for authenticated
+-- users inspecting their own storage objects, not public URL downloads.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('listing-images', 'listing-images', true, 5242880, array['image/jpeg','image/png','image/webp']),
+  ('avatars', 'avatars', true, 5242880, array['image/jpeg','image/png','image/webp'])
+on conflict (id) do nothing;
+
+-- Paths start with the authenticated user's UUID.
+create policy "Users can view their own image files"
+  on storage.objects for select to authenticated
+  using (bucket_id in ('listing-images','avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "Users can upload to their own folder"
+  on storage.objects for insert to authenticated
+  with check (bucket_id in ('listing-images','avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "Users can replace their own image files"
+  on storage.objects for update to authenticated
+  using (bucket_id in ('listing-images','avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text)
+  with check (bucket_id in ('listing-images','avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+create policy "Users can delete their own image files"
+  on storage.objects for delete to authenticated
+  using (bucket_id in ('listing-images','avatars')
+    and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- ============================================================
+-- 6. REALTIME (OPTIONAL; APP CURRENTLY ALSO POLLS FOR MESSAGES)
+-- ============================================================
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'messages'
+  ) then
+    alter publication supabase_realtime add table public.messages;
+  end if;
+end;
+$$;
 
 commit;
