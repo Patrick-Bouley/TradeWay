@@ -1,3 +1,5 @@
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
@@ -8,35 +10,26 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Fonts, FontSizes, Spacing, BorderRadius, ControlHeight } from "@/constants/theme";
 import ChatCard from "@/components/chats/ChatCard";
+import {
+  BorderRadius,
+  ControlHeight,
+  Fonts,
+  FontSizes,
+  Spacing,
+} from "@/constants/theme";
+import { useAuth } from "@/context/AuthContext";
+import { useTheme } from "@/context/ThemeContext";
 import {
   ChatProfile,
   ChatSummary,
-  fetchAvailableChatsCsv,
   fetchChatProfiles,
-  makeChatId,
-  syncAvailableChats,
+  listConversations,
 } from "@/lib/chats";
-import { useAuth } from "@/context/AuthContext";
-import { useTheme } from "@/context/ThemeContext";
 
-/**
- * Chats list (tab page).
- *
- * Data flow: fetch available chats from the backend (lib/chats.ts queries),
- * merge them into the local store (lib/chats.ts), build the list from the
- * chats lookup -> render ChatCards.
- * Opening a chat navigates to /chats/[id], where the id is
- * the numeric product of the two user uuids (see lib/chats.ts).
- *
- * The screen reloads whenever it regains focus, so unread counts and
- * message previews stay current after visiting a conversation.
- */
+/** Chats list. Conversations and messages are loaded directly from Supabase. */
 
 type FilterType = "all" | "buying" | "selling" | "unread";
 
@@ -73,10 +66,13 @@ const Chats = () => {
 
   const load = useCallback(async () => {
     if (!me) return;
-    const rows = await fetchAvailableChatsCsv(me);
-    const list = await syncAvailableChats(me, rows);
-    setChats(list);
-    setProfiles(await fetchChatProfiles(list.map((c) => c.partner_id)));
+    try {
+      const list = await listConversations(me);
+      setChats(list);
+      setProfiles(await fetchChatProfiles(list.map((c) => c.partner_id)));
+    } catch (error) {
+      console.log("Could not load conversations:", error);
+    }
   }, [me]);
 
   // Reload on focus (including when the signed-in user arrives) so unread
@@ -89,8 +85,11 @@ const Chats = () => {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
-    setRefreshing(false);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
   }, [load]);
 
   const unreadTotal = useMemo(
@@ -101,26 +100,42 @@ const Chats = () => {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return chats.filter((c) => {
-      // Buying/Selling have no data source yet, so those chips are inert.
       const matchesFilter =
-        activeFilter === "all" || (activeFilter === "unread" && c.unread > 0);
+        activeFilter === "all" ||
+        (activeFilter === "unread" && c.unread > 0) ||
+        (activeFilter === "buying" && c.buyer_id === me) ||
+        (activeFilter === "selling" && c.seller_id === me);
       const matchesQuery =
         !q ||
         c.last_msg.toLowerCase().includes(q) ||
         (profiles[c.partner_id]?.displayName ?? "").toLowerCase().includes(q);
       return matchesFilter && matchesQuery;
     });
-  }, [chats, profiles, query, activeFilter]);
+  }, [chats, profiles, query, activeFilter, me]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.screen,
+        { backgroundColor: colors.background, paddingTop: insets.top },
+      ]}
+    >
       {/* Header: title + unread pill */}
       <View style={styles.headerBlock}>
         <View style={styles.titleRow}>
           <Text style={[styles.pageTitle, { color: colors.text }]}>Chats</Text>
-          <View style={[styles.unreadPill, { backgroundColor: colors.primaryContainer }]}>
-            <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />
-            <Text style={[styles.unreadPillText, { color: colors.text }]}>{unreadTotal} unread</Text>
+          <View
+            style={[
+              styles.unreadPill,
+              { backgroundColor: colors.primaryContainer },
+            ]}
+          >
+            <View
+              style={[styles.unreadDot, { backgroundColor: colors.primary }]}
+            />
+            <Text style={[styles.unreadPillText, { color: colors.text }]}>
+              {unreadTotal} unread
+            </Text>
           </View>
         </View>
 
@@ -129,7 +144,10 @@ const Chats = () => {
           style={[
             styles.searchBox,
             // Elevated surface (#FFFFFF / #2B2332) is not a theme.ts token (hardcoded).
-            { backgroundColor: isDark ? "#2B2332" : "#FFFFFF", borderColor: colors.outline },
+            {
+              backgroundColor: isDark ? "#2B2332" : "#FFFFFF",
+              borderColor: colors.outline,
+            },
           ]}
         >
           <Ionicons name="search" size={20} color={colors.secondaryText} />
@@ -148,17 +166,17 @@ const Chats = () => {
         <View style={styles.filterRow}>
           {FILTERS.map((filter) => {
             const selected = activeFilter === filter.key;
-            const inert = filter.key === "buying" || filter.key === "selling";
             return (
               <Pressable
                 key={filter.key}
-                // No role data in the schema yet: Buying/Selling render but do nothing.
-                onPress={inert ? undefined : () => setActiveFilter(filter.key)}
+                onPress={() => setActiveFilter(filter.key)}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 style={[
                   styles.filterChip,
-                  { backgroundColor: selected ? colors.primary : colors.surface },
+                  {
+                    backgroundColor: selected ? colors.primary : colors.surface,
+                  },
                 ]}
               >
                 <Text
@@ -178,7 +196,7 @@ const Chats = () => {
       {/* Chat cards */}
       <FlatList
         data={visible}
-        keyExtractor={(item) => item.partner_id}
+        keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         renderItem={({ item }) => (
           <ChatCard
@@ -190,9 +208,11 @@ const Chats = () => {
             lastMessage={item.last_msg}
             timestamp={formatTimestamp(item.last_sent_at)}
             unreadCount={item.unread}
+            itemTitle={item.itemTitle}
+            itemPrice={item.itemPrice}
+            itemImageUrl={item.itemImageUrl}
             onPress={() => {
-              if (!me) return;
-              router.push(`/chats/${makeChatId(me, item.partner_id)}`);
+              router.push({ pathname: "/chats/[id]", params: { id: item.id } });
             }}
           />
         )}

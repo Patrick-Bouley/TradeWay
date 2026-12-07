@@ -23,7 +23,7 @@ import {
 } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-import { makeChatId } from "@/lib/chats";
+import { getOrCreateConversation } from "@/lib/chats";
 import { getListing } from "@/lib/listings";
 import type { Listing } from "@/types/listing";
 
@@ -124,24 +124,25 @@ export default function ListingDetails() {
     }
   };
 
-  // Open a conversation with the owner of this listing.
-  const handleContactSeller = () => {
+  // Open the listing-specific conversation shared by this buyer and seller.
+  const handleContactSeller = async () => {
     if (!session?.user.id || !listing) {
       Alert.alert("Unable to open chat", "Please sign in first.");
       return;
     }
+    if (session.user.id === listing.seller_id) return;
 
-    const userId = session.user.id;
-    const sellerId = listing.seller_id;
-
-    // Users should not start conversations with themselves.
-    if (userId === sellerId) return;
-
-    // Create the chat ID using both users' UUIDs.
-    const chatId = makeChatId(userId, sellerId);
-
-    // Open the chat detail screen.
-    router.push(`/chats/${chatId}`);
+    try {
+      const conversationId = await getOrCreateConversation(
+        listing.id,
+        session.user.id,
+        listing.seller_id,
+      );
+      router.push({ pathname: "/chats/[id]", params: { id: conversationId } });
+    } catch (error) {
+      console.log("Unable to open conversation:", error);
+      Alert.alert("Unable to open chat", "Please try again.");
+    }
   };
 
   if (loading) {

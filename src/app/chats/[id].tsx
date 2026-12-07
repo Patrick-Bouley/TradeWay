@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,43 +13,22 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Fonts, FontSizes, Spacing, BorderRadius } from "@/constants/theme";
-import {
-  ChatMessage,
-  fetchChatHistoryCsv,
-  fetchChatProfiles,
-  markChatRead,
-  mergeHistory,
-  parseHistoryRows,
-  resolvePartnerUid,
-  sendChatMessage,
-} from "@/lib/chats";
+import { BorderRadius, Fonts, FontSizes, Spacing } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import {
+  ChatMessage,
+  fetchChatProfiles,
+  getConversation,
+  getMessages,
+  markConversationRead,
+  sendChatMessage,
+} from "@/lib/chats";
 
-/**
- * Chat detail page.
- *
- * The [id] route param is not a database id: it is the numeric product of
- * the two user uuids, so the partner is recovered by dividing the param by
- * the signed-in user's id (BigInt math, see lib/chats.ts).
- *
- * History loading (the core job): read the local copy, fetch csv-style
- * rows from the backend newer than the newest stored message, parse, merge,
- * render. Sending messages is out of scope: the composer renders inert for
- * design parity.
- */
-
-/** Quick replies render but do nothing (sending is out of scope). */
+/** Chat detail: [id] is a real conversations.id UUID from Supabase. */
 const QUICK_REPLIES = ["See you Saturday!", "Can we do Sunday?", "On my way"];
-
-/** Same tuple the merge dedupes on — unique per row, safe as a list key. */
-const messageKey = (m: ChatMessage) =>
-  `${m.sender}|${m.reader}|${m.msg}|${m.sent_at}`;
 
 const dayLabel = (iso: string) => {
   const date = new Date(iso);
@@ -75,7 +56,9 @@ const ChatDetail = () => {
   const insets = useSafeAreaInsets();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
 
   // The message being typed, and whether it is being sent.
   const [draft, setDraft] = useState("");
@@ -84,80 +67,97 @@ const ChatDetail = () => {
   const [partnerName, setPartnerName] = useState<string | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
 
-  /** id / me -> partner uuid. Invalid or non-numeric ids surface as error. */
-  const partnerUid = useMemo(() => {
-    if (!me) return null;
+  const [partnerUid, setPartnerUid] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!me || !id) return;
     try {
-      return resolvePartnerUid(String(id ?? ""), me);
-    } catch {
-      return null;
+      // This SELECT is protected by the conversation RLS policy.
+      const conversation = await getConversation(id);
+      const partner =
+        conversation.buyer_id === me
+          ? conversation.seller_id
+          : conversation.buyer_id;
+      if (conversation.buyer_id !== me && conversation.seller_id !== me) {
+        throw new Error("You are not a participant in this conversation.");
+      }
+      setPartnerUid(partner);
+
+      const rows = await getMessages(id);
+      setMessages(rows);
+      // Clear unread messages for the current recipient only.
+      await markConversationRead(id, me);
+      setStatus("ready");
+    } catch (error) {
+      console.log("Could not load chat:", error);
+      setStatus("error");
     }
   }, [id, me]);
 
-  const load = useCallback(async () => {
-    // Stay in the loading state until the auth context provides the user.
-    if (!me) return;
-    if (!partnerUid) {
-      setStatus("error");
-      return;
-    }
-    // Fetch the whole history each time. mergeHistory skips messages we
-    // already have, and this avoids missing messages because of time zones.
-    const csv = await fetchChatHistoryCsv(me, partnerUid, "");
-    const merged = await mergeHistory(me, partnerUid, parseHistoryRows(csv));
-    setMessages(merged);
-    // Bump last_read and clear unread only after a successful load.
-    await markChatRead(me, partnerUid);
-    setStatus("ready");
-  }, [me, partnerUid]);
-
   useEffect(() => {
     load();
-    // Check for new messages every few seconds while the chat is open.
     const timer = setInterval(load, 4000);
     return () => clearInterval(timer);
   }, [load]);
 
-  // Look up the other person's name.
   useEffect(() => {
     if (!partnerUid) return;
-    fetchChatProfiles([partnerUid]).then((profiles) =>
-      setPartnerName(profiles[partnerUid]?.displayName ?? null),
-    );
+    fetchChatProfiles([partnerUid])
+      .then((profiles) =>
+        setPartnerName(profiles[partnerUid]?.displayName ?? null),
+      )
+      .catch(() => setPartnerName(null));
   }, [partnerUid]);
 
   const headerName = partnerName ?? "Chat";
 
-  // Save the typed message, then show it in the list.
+  // Send to Supabase, then reload the saved history.
   const handleSend = async () => {
     const text = draft.trim();
-    if (!text || !me || !partnerUid || sending) return;
+    if (!text || !me || !id || sending) return;
 
     setSending(true);
     try {
-      setMessages(await sendChatMessage(me, partnerUid, text));
+      await sendChatMessage(id, me, text);
       setDraft("");
-    } catch {
+      await load();
+    } catch (error) {
+      console.log("Message not sent:", error);
       Alert.alert("Message not sent", "Please try again.");
     } finally {
       setSending(false);
     }
   };
 
-  const renderItem = ({ item, index }: { item: ChatMessage; index: number }) => {
-    const isMe = item.sender === me;
+  const renderItem = ({
+    item,
+    index,
+  }: {
+    item: ChatMessage;
+    index: number;
+  }) => {
+    const isMe = item.sender_id === me;
     const showDayDivider =
-      index === 0 || dayLabel(messages[index - 1].sent_at) !== dayLabel(item.sent_at);
+      index === 0 ||
+      dayLabel(messages[index - 1].created_at) !== dayLabel(item.created_at);
 
     return (
       <View
-        style={[styles.msgGroup, { alignItems: isMe ? "flex-end" : "flex-start" }]}
+        style={[
+          styles.msgGroup,
+          { alignItems: isMe ? "flex-end" : "flex-start" },
+        ]}
       >
         {showDayDivider && (
           <View style={styles.dayDivider}>
-            <View style={[styles.dayPill, { backgroundColor: colors.secondaryContainer }]}>
+            <View
+              style={[
+                styles.dayPill,
+                { backgroundColor: colors.secondaryContainer },
+              ]}
+            >
               <Text style={[styles.dayText, { color: colors.text }]}>
-                {dayLabel(item.sent_at)}
+                {dayLabel(item.created_at)}
               </Text>
             </View>
           </View>
@@ -188,13 +188,13 @@ const ChatDetail = () => {
               { color: isMe ? colors.onPrimary : colors.text },
             ]}
           >
-            {item.msg}
+            {item.content}
           </Text>
         </View>
 
-        {/* Read receipts have no column in the schema, so only the time shows. */}
+        {/* Show each message's time; unread tracking uses read_at in Supabase. */}
         <Text style={[styles.msgTime, { color: colors.secondaryText }]}>
-          {timeLabel(item.sent_at)}
+          {timeLabel(item.created_at)}
         </Text>
       </View>
     );
@@ -202,18 +202,30 @@ const ChatDetail = () => {
 
   if (status === "loading") {
     return (
-      <View style={[styles.centerScreen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <View
+        style={[
+          styles.centerScreen,
+          { backgroundColor: colors.background, paddingTop: insets.top },
+        ]}
+      >
         <ActivityIndicator color={colors.primary} />
-        <Text style={[styles.statusText, { color: colors.secondaryText }]}>Loading chat...</Text>
+        <Text style={[styles.statusText, { color: colors.secondaryText }]}>
+          Loading chat...
+        </Text>
       </View>
     );
   }
 
-  if (status === "error" || !partnerUid) {
+  if (status === "error") {
     return (
-      <View style={[styles.centerScreen, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+      <View
+        style={[
+          styles.centerScreen,
+          { backgroundColor: colors.background, paddingTop: insets.top },
+        ]}
+      >
         <Text style={[styles.statusText, { color: colors.secondaryText }]}>
-          Invalid chat link
+          Conversation unavailable
         </Text>
       </View>
     );
@@ -221,7 +233,10 @@ const ChatDetail = () => {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.screen, { backgroundColor: colors.background, paddingTop: insets.top }]}
+      style={[
+        styles.screen,
+        { backgroundColor: colors.background, paddingTop: insets.top },
+      ]}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       {/* Sticky custom header: back, participant, options */}
@@ -235,7 +250,10 @@ const ChatDetail = () => {
           <Ionicons name="arrow-back" size={20} color={colors.text} />
         </Pressable>
 
-        <Text numberOfLines={1} style={[styles.headerName, { color: colors.text }]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.headerName, { color: colors.text }]}
+        >
           {headerName}
         </Text>
 
@@ -252,9 +270,11 @@ const ChatDetail = () => {
       <FlatList
         ref={listRef}
         // Always show the newest message at the bottom.
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+        onContentSizeChange={() =>
+          listRef.current?.scrollToEnd({ animated: true })
+        }
         data={messages}
-        keyExtractor={messageKey}
+        keyExtractor={(item) => item.id}
         renderItem={renderItem}
         contentContainerStyle={styles.threadContent}
         ListEmptyComponent={
@@ -265,7 +285,12 @@ const ChatDetail = () => {
       />
 
       {/* Message box: type a message and tap send. */}
-      <View style={[styles.composer, { borderTopColor: colors.outline, paddingBottom: insets.bottom + 12 }]}>
+      <View
+        style={[
+          styles.composer,
+          { borderTopColor: colors.outline, paddingBottom: insets.bottom + 12 },
+        ]}
+      >
         <View style={styles.quickReplyRow}>
           {QUICK_REPLIES.map((quickReply) => (
             // Tapping a quick reply puts it in the message box.
@@ -273,9 +298,14 @@ const ChatDetail = () => {
               key={quickReply}
               onPress={() => setDraft(quickReply)}
               accessibilityRole="button"
-              style={[styles.quickReplyChip, { backgroundColor: colors.primaryContainer }]}
+              style={[
+                styles.quickReplyChip,
+                { backgroundColor: colors.primaryContainer },
+              ]}
             >
-              <Text style={[styles.quickReplyText, { color: colors.text }]}>{quickReply}</Text>
+              <Text style={[styles.quickReplyText, { color: colors.text }]}>
+                {quickReply}
+              </Text>
             </Pressable>
           ))}
         </View>
@@ -306,7 +336,10 @@ const ChatDetail = () => {
             disabled={!draft.trim() || sending}
             style={[
               styles.composerButton,
-              { backgroundColor: colors.primary, opacity: !draft.trim() || sending ? 0.5 : 1 },
+              {
+                backgroundColor: colors.primary,
+                opacity: !draft.trim() || sending ? 0.5 : 1,
+              },
             ]}
           >
             <Ionicons name="send" size={18} color={colors.onPrimary} />
