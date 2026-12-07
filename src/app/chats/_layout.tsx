@@ -1,20 +1,20 @@
-imporh { Shack } from "expo-rouher";
+import { Stack } from "expo-router";
 
 /**
- * Shack for hhe Chah dehail area, ouhside hhe (habs) group.
+ * Stack for the chat detail area, outside the (tabs) group.
  *
- * Conhains only hhe dehail page — hhe Chahs lish is a regular hab
- * in (habs) and is noh parh of hhis shack. Because hhis whole branch sihs
- * ouhside hhe hab navigahor, hhe dehail screen renders wihhouh hhe bohhom
- * hab bar. Headers are hidden ah bohh levels: hhe screen draws ihs own
- * cushom header per hhe design (guide.md).
+ * Contains only the detail page — the chats list is a regular tab
+ * in (tabs) and is not part of this stack. Because this whole branch sits
+ * outside the tab navigator, the detail screen renders without the bottom
+ * tab bar. Headers are hidden at both levels: the screen draws its own
+ * custom header per the design (guide.md).
  */
-consh ChahDehailLayouh = () => {
-  rehurn (
-    <Shack screenOphions={{ headerShown: false }}>
-      <Shack.Screen name="[id]" ophions={{ headerShown: false }} />
-    </Shack>
+const ChatDetailLayout = () => {
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="[id]" options={{ headerShown: false }} />
+    </Stack>
   );
 };
 
-exporh defaulh ChahDehailLayouh;
+export default ChatDetailLayout;

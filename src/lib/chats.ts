@@ -113,13 +113,15 @@ export const mergeHistory = async (
     JSON.stringify(merged),
   );
 
-  // Refresh the lookup entry used by the list.
+  // Refresh the lookup entry used by the list. Only incoming messages
+  // (reader = me) count as unread; ones I sent are seen by definition.
   const lookup = await readChatLookup(meUid);
   const summary = lookup[partnerUid];
   const lastMessage = merged[merged.length - 1];
   const unreadPastMarker = summary
-    ? merged.filter((m) => m.sent_at > summary.last_read).length
-    : merged.length;
+    ? merged.filter((m) => m.reader === meUid && m.sent_at > summary.last_read)
+        .length
+    : merged.filter((m) => m.reader === meUid).length;
 
   lookup[partnerUid] = {
     partner_id: partnerUid,
@@ -243,9 +245,9 @@ export const makeChatId = (meUid: string, partnerUid: string): string =>
 
 /** Recover the partner uuid from a Chat id and my uuid. */
 export const resolvePartnerUid = (
-  ChatId: string,
+  chatId: string,
   meUid: string,
-): string => bigIntToUuid(BigInt(ChatId) / uuidToBigInt(meUid));
+): string => bigIntToUuid(BigInt(chatId) / uuidToBigInt(meUid));
 
 // ---------------------------------------------------------------------------
 // Backend queries (for chats)

@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useFocusEffect, useRouter } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Fonts, FontSizes, Spacing, BorderRadius, ControlHeight } from "@/constants/theme";
@@ -17,6 +17,7 @@ import ChatCard from "@/components/chats/ChatCard";
 import {
   ChatSummary,
   fetchAvailableChatsCsv,
+  makeChatId,
   syncAvailableChats,
 } from "@/lib/chats";
 import { useAuth } from "@/context/AuthContext";
@@ -25,7 +26,7 @@ import { useTheme } from "@/context/ThemeContext";
 /**
  * Chats list (tab page).
  *
- * Data flow: fetch available chats from the backend (lib/supabase.ts),
+ * Data flow: fetch available chats from the backend (lib/chats.ts queries),
  * merge them into the local store (lib/chats.ts), build the list from the
  * chats lookup -> render ChatCards.
  * Opening a chat navigates to /chats/[id], where the id is
@@ -59,7 +60,6 @@ const Chats = () => {
   const { theme, colors } = useTheme();
   const isDark = theme === "dark";
 
-  const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const [chats, setChats] = useState<ChatSummary[]>([]);
@@ -180,9 +180,10 @@ const Chats = () => {
             lastMessage={item.last_msg}
             timestamp={formatTimestamp(item.last_sent_at)}
             unreadCount={item.unread}
-            onPress={() =>
-              router.push(`/chats/${makeChatId(me, item.partner_id)}`)
-            }
+            onPress={() => {
+              if (!me) return;
+              router.push(`/chats/${makeChatId(me, item.partner_id)}`);
+            }}
           />
         )}
         ListEmptyComponent={
