@@ -3,18 +3,6 @@ import CategorySelector from "@/components/sell/CategorySelector";
 import DraftSheet from "@/components/sell/DraftSheet";
 import InputBox from "@/components/sell/InputBox";
 import PhotoSelector from "@/components/sell/PhotoSelector";
-import { useAuth } from "@/context/AuthContext";
-import { useListingPhotos } from "@/hooks/useListingPhoto";
-import { createListing, DraftListing, getMyDrafts, getProfileLocation } from "@/lib/sellListings";
-import { ListingFormValues, listingSchema } from "@/schemas/listing";
-import { Condition, CONDITIONS } from "@/types/listing";
-import { Ionicons } from "@expo/vector-icons";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { router, Tabs, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   BorderRadius,
   Colors,
@@ -23,9 +11,34 @@ import {
   FontSizes,
   Spacing,
 } from "@/constants/theme";
-import { listingDraftSchema } from "@/schemas/listingDraft";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
-
+import { useListingPhotos } from "@/hooks/useListingPhoto";
+import {
+  createListing,
+  DraftListing,
+  getMyDrafts,
+  getProfileLocation,
+} from "@/lib/sellListings";
+import { ListingFormValues, listingSchema } from "@/schemas/listing";
+import { listingDraftSchema } from "@/schemas/listingDraft";
+import { Condition, CONDITIONS } from "@/types/listing";
+import { Ionicons } from "@expo/vector-icons";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { router, Tabs, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // empty form
 // category and condition start unchosen
@@ -41,7 +54,8 @@ const EMPTY_FORM: Partial<ListingFormValues> = {
 const DESCRIPTION_LIMIT = 1000;
 
 // turn an empty text box to null for the database
-const checkTextNull = (value?: string) => (value && value.trim() ? value.trim() : null);
+const checkTextNull = (value?: string) =>
+  value && value.trim() ? value.trim() : null;
 
 // sell tab
 export default function Sell() {
@@ -62,7 +76,7 @@ export default function Sell() {
     clearPhotos,
   } = useListingPhotos();
 
-  // screen states 
+  // screen states
   const [openToOffers, setOpenToOffers] = useState(false);
   const [saving, setSaving] = useState<"publish" | "draft" | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -102,7 +116,7 @@ export default function Sell() {
     });
   }, [user?.id, getValues, setValue]);
 
-  // reload drafts every time the sell tab is selected 
+  // reload drafts every time the sell tab is selected
   // so the draft count is updated correctly
   const loadDrafts = useCallback(() => {
     if (!user) return;
@@ -110,7 +124,6 @@ export default function Sell() {
   }, [user?.id]);
 
   useFocusEffect(loadDrafts);
-
 
   // clear the form and reset screen after saving
   const resetScreen = () => {
@@ -155,11 +168,9 @@ export default function Sell() {
         { text: "OK", style: "cancel" },
         { text: "View listing", onPress: () => router.push(`/listing/${id}`) },
       ]);
-
     } catch (error) {
       console.log("Error publishing listing:", error);
       setSaveError("Unable to publish your listing. Please try again.");
-
     } finally {
       setSaving(null);
     }
@@ -176,7 +187,9 @@ export default function Sell() {
 
     // Show the first problem, for example a price of 0.
     if (!result.success) {
-      setSaveError(result.error.issues[0]?.message ?? "Please check your listing.");
+      setSaveError(
+        result.error.issues[0]?.message ?? "Please check your listing.",
+      );
       return;
     }
 
@@ -211,11 +224,9 @@ export default function Sell() {
       loadDrafts();
 
       Alert.alert("Draft saved", "You can finish it later from Drafts.");
-
     } catch (error) {
       console.log("Error saving draft:", error);
       setSaveError("Unable to save your draft. Please try again.");
-
     } finally {
       setSaving(null);
     }
@@ -247,7 +258,11 @@ export default function Sell() {
           accessibilityRole="button"
           accessibilityLabel={`Drafts, ${drafts.length} saved`}
         >
-          <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+          <Ionicons
+            name="document-text-outline"
+            size={16}
+            color={colors.primary}
+          />
           <Text style={styles.draftsText}>Drafts ({drafts.length})</Text>
         </Pressable>
       </View>
@@ -257,7 +272,6 @@ export default function Sell() {
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
       >
-
         <PhotoSelector
           photos={photos}
           isFull={isFull}
@@ -288,7 +302,9 @@ export default function Sell() {
                   hasError={!!fieldState.error}
                 />
                 {fieldState.error && (
-                  <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                  <Text style={styles.errorText}>
+                    {fieldState.error.message}
+                  </Text>
                 )}
               </>
             )}
@@ -314,7 +330,9 @@ export default function Sell() {
                       hasError={!!fieldState.error}
                     />
                     {fieldState.error && (
-                      <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                      <Text style={styles.errorText}>
+                        {fieldState.error.message}
+                      </Text>
                     )}
                   </>
                 )}
@@ -335,7 +353,9 @@ export default function Sell() {
                       hasError={!!fieldState.error}
                     />
                     {fieldState.error && (
-                      <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                      <Text style={styles.errorText}>
+                        {fieldState.error.message}
+                      </Text>
                     )}
                   </>
                 )}
@@ -355,12 +375,13 @@ export default function Sell() {
                   onChange={(value) => field.onChange(value as Condition)}
                 />
                 {fieldState.error && (
-                  <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                  <Text style={styles.errorText}>
+                    {fieldState.error.message}
+                  </Text>
                 )}
               </View>
             )}
           />
-
 
           <Text style={styles.label}>Description</Text>
           <Controller
@@ -382,7 +403,9 @@ export default function Sell() {
                   {description.length} / {DESCRIPTION_LIMIT}
                 </Text>
                 {fieldState.error && (
-                  <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                  <Text style={styles.errorText}>
+                    {fieldState.error.message}
+                  </Text>
                 )}
               </>
             )}
@@ -411,7 +434,9 @@ export default function Sell() {
                   hasError={!!fieldState.error}
                 />
                 {fieldState.error && (
-                  <Text style={styles.errorText}>{fieldState.error.message}</Text>
+                  <Text style={styles.errorText}>
+                    {fieldState.error.message}
+                  </Text>
                 )}
               </>
             )}
@@ -426,7 +451,9 @@ export default function Sell() {
           <View style={styles.toggleRow}>
             <View style={styles.toggleText}>
               <Text style={styles.cardSubheading}>Open to offers</Text>
-              <Text style={styles.helperText}>Buyers can send you a different price</Text>
+              <Text style={styles.helperText}>
+                Buyers can send you a different price
+              </Text>
             </View>
 
             <Switch
@@ -439,15 +466,19 @@ export default function Sell() {
           </View>
         </View>
 
-
         {saveError ? <Text style={styles.saveError}>{saveError}</Text> : null}
 
         {photos.length === 0 && (
-          <Text style={styles.publishHint}>Add at least one photo to publish.</Text>
+          <Text style={styles.publishHint}>
+            Add at least one photo to publish.
+          </Text>
         )}
 
         <Pressable
-          style={[styles.publishButton, publishDisabled && styles.disabledButton]}
+          style={[
+            styles.publishButton,
+            publishDisabled && styles.disabledButton,
+          ]}
           onPress={() => handleSubmit(onPublish)()}
           disabled={publishDisabled}
           accessibilityRole="button"
@@ -459,10 +490,15 @@ export default function Sell() {
               <Ionicons
                 name="checkmark"
                 size={18}
-                color={publishDisabled ? colors.secondaryText : colors.onPrimary}
+                color={
+                  publishDisabled ? colors.secondaryText : colors.onPrimary
+                }
               />
               <Text
-                style={[styles.publishText, publishDisabled && styles.disabledButtonText]}
+                style={[
+                  styles.publishText,
+                  publishDisabled && styles.disabledButtonText,
+                ]}
               >
                 Publish Listing
               </Text>
@@ -493,116 +529,183 @@ export default function Sell() {
     </View>
   );
 }
+
 const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
     container: {
-      flex: 1, 
+      flex: 1,
       backgroundColor: colors.background,
     },
 
     // Header
     header: {
-      flexDirection: "row", 
+      flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      paddingHorizontal: Spacing.large,
+      paddingVertical: Spacing.medium,
+      gap: Spacing.medium,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.outline,
     },
     title: {
+      fontFamily: Fonts.headingBold,
+      fontSize: FontSizes.pageTitle,
       color: colors.text,
     },
     subtitle: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
+      marginTop: 4,
     },
     draftsButton: {
-      flexDirection: "row", 
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: Spacing.small,
+      paddingHorizontal: Spacing.medium,
+      paddingVertical: Spacing.small,
+      borderRadius: BorderRadius.button,
       backgroundColor: colors.primaryContainer,
     },
     draftsText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.secondary,
       color: colors.primary,
     },
 
     // Scrolling content
-    content: {},
+    content: {
+      paddingHorizontal: Spacing.large,
+      paddingTop: Spacing.medium,
+      paddingBottom: Spacing.section,
+      gap: Spacing.large,
+    },
 
     // Cards
     card: {
       backgroundColor: colors.surface,
+      borderRadius: BorderRadius.card,
+      padding: Spacing.large,
+      gap: Spacing.medium,
     },
     cardHeading: {
+      fontFamily: Fonts.headingBold,
+      fontSize: FontSizes.sectionHeading,
       color: colors.text,
     },
     cardSubheading: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.cardTitle,
       color: colors.text,
     },
 
     // Fields
     label: {
+      fontFamily: Fonts.bodySemiBold,
+      fontSize: FontSizes.body,
       color: colors.text,
     },
     labelRow: {
-      flexDirection: "row", 
+      flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
+      gap: Spacing.small,
     },
     row: {
-      flexDirection: "row", 
+      flexDirection: "row",
+      gap: Spacing.medium,
     },
     priceColumn: {
       flex: 2,
+      minWidth: 0,
+      gap: Spacing.small,
     },
     categoryColumn: {
-      flex: 3, 
+      flex: 3,
+      minWidth: 0,
+      gap: Spacing.small,
     },
-    group: {},
+    group: {
+      gap: Spacing.small,
+    },
     counter: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
+      textAlign: "right",
     },
     helperText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
+      lineHeight: 18,
     },
     errorText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.error,
     },
 
     // Open to offers
     divider: {
-      height: 1, 
+      height: 1,
       backgroundColor: colors.outline,
+      marginVertical: Spacing.small,
     },
     toggleRow: {
-      flexDirection: "row", 
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
+      gap: Spacing.medium,
     },
     toggleText: {
-      flex: 1, 
+      flex: 1,
+      gap: 4,
     },
 
     // Bottom buttons
     saveError: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.body,
       color: colors.error,
+      textAlign: "center",
     },
     publishHint: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
+      textAlign: "center",
     },
     publishButton: {
-      flexDirection: "row", 
+      minHeight: ControlHeight,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: Spacing.small,
+      paddingHorizontal: Spacing.large,
       backgroundColor: colors.primary,
+      borderRadius: BorderRadius.button,
     },
     publishText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.button,
       color: colors.onPrimary,
     },
     draftButton: {
+      minHeight: ControlHeight,
       alignItems: "center",
       justifyContent: "center",
+      paddingHorizontal: Spacing.large,
       backgroundColor: colors.surface,
+      borderRadius: BorderRadius.button,
       borderWidth: 1,
       borderColor: colors.outline,
     },
     draftButtonText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.button,
       color: colors.text,
     },
     disabledButton: {

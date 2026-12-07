@@ -46,16 +46,16 @@ export default function PhotoSelector({
         </Text>
       </View>
 
-
       <View style={styles.grid}>
         {photos.map((uri, index) => (
           <Pressable
             key={uri}
             style={styles.tile}
-
             // long press any photo makes it the cover
             onLongPress={() => onMakeCover(uri)}
-            accessibilityLabel={index === 0 ? "Cover photo" : `Photo ${index + 1}`}
+            accessibilityLabel={
+              index === 0 ? "Cover photo" : `Photo ${index + 1}`
+            }
             accessibilityHint="Long press to make this the cover photo"
           >
             <Image source={{ uri }} style={styles.image} contentFit="cover" />
@@ -97,29 +97,41 @@ export default function PhotoSelector({
 
       <View style={styles.buttonRow}>
         <Pressable
-          style={[styles.button, styles.outlineButton, (isFull || disabled) && styles.disabled]}
+          style={[
+            styles.button,
+            styles.outlineButton,
+            (isFull || disabled) && styles.disabled,
+          ]}
           onPress={onUpload}
           disabled={isFull || disabled}
           accessibilityRole="button"
         >
           <Ionicons name="arrow-up-outline" size={18} color={colors.text} />
-          <Text style={[styles.buttonText, { color: colors.text }]}>Upload Photo</Text>
+          <Text style={[styles.buttonText, { color: colors.text }]}>
+            Upload Photo
+          </Text>
         </Pressable>
 
         <Pressable
-          style={[styles.button, styles.filledButton, (isFull || disabled) && styles.disabled]}
+          style={[
+            styles.button,
+            styles.filledButton,
+            (isFull || disabled) && styles.disabled,
+          ]}
           onPress={onTakePhoto}
           disabled={isFull || disabled}
           accessibilityRole="button"
         >
           <Ionicons name="camera-outline" size={18} color={colors.onPrimary} />
-          <Text style={[styles.buttonText, { color: colors.onPrimary }]}>Take Photo</Text>
+          <Text style={[styles.buttonText, { color: colors.onPrimary }]}>
+            Take Photo
+          </Text>
         </Pressable>
       </View>
 
       <Text style={styles.hint}>
-        The first photo is your cover. Long press a photo to make it the cover. Add up to{" "}
-        {MAX_LISTING_IMAGES} photos.
+        The first photo is your cover. Long press a photo to make it the cover.
+        Add up to {MAX_LISTING_IMAGES} photos.
       </Text>
     </View>
   );
@@ -129,11 +141,14 @@ const TILE_SIZE = 76;
 
 const createStyles = (colors: typeof Colors.light) =>
   StyleSheet.create({
-
     // the photo card
     card: {
       backgroundColor: colors.surface,
+      borderRadius: BorderRadius.card,
+      padding: Spacing.large,
+      gap: Spacing.medium,
     },
+
     // photos on the left, count on the right.
     headerRow: {
       flexDirection: "row",
@@ -141,36 +156,46 @@ const createStyles = (colors: typeof Colors.light) =>
       alignItems: "center",
     },
     heading: {
+      fontFamily: Fonts.headingBold,
+      fontSize: FontSizes.sectionHeading,
       color: colors.text,
     },
     counter: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
     },
+
     // the row of photo tiles
     grid: {
-      flexDirection: "row", 
-      flexWrap: "wrap", 
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: Spacing.small,
     },
 
     // photo tile
     tile: {
-      width: TILE_SIZE, 
-      height: TILE_SIZE, 
+      width: TILE_SIZE,
+      height: TILE_SIZE,
       overflow: "hidden",
+      borderRadius: BorderRadius.input,
       backgroundColor: colors.surfaceVariant,
     },
 
     // the photo inside a tile
     image: {
-      width: "100%", 
-      height: "100%", 
+      width: "100%",
+      height: "100%",
     },
 
     // The x button on a photo.
     removeButton: {
-      position: "absolute", 
-      top: 4, 
-      right: 4, 
+      position: "absolute",
+      top: 4,
+      right: 4,
+      width: 22,
+      height: 22,
+      borderRadius: 11,
       alignItems: "center",
       justifyContent: "center",
       backgroundColor: colors.background,
@@ -178,12 +203,17 @@ const createStyles = (colors: typeof Colors.light) =>
 
     // cover label on the first photo
     coverBadge: {
-      position: "absolute", 
-      bottom: 4, 
-      left: 4, 
+      position: "absolute",
+      bottom: 4,
+      left: 4,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: 6,
       backgroundColor: colors.primary,
     },
     coverText: {
+      fontFamily: Fonts.bodySemiBold,
+      fontSize: 10,
       color: colors.onPrimary,
     },
 
@@ -197,8 +227,11 @@ const createStyles = (colors: typeof Colors.light) =>
       backgroundColor: colors.background,
     },
     addText: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.primary,
     },
+
     // empty placeholder tile
     emptyTile: {
       borderWidth: 1,
@@ -206,35 +239,50 @@ const createStyles = (colors: typeof Colors.light) =>
       borderColor: colors.outline,
       backgroundColor: "transparent",
     },
-    // upload and take photo buttons 
+
+    // upload and take photo buttons
     buttonRow: {
-      flexDirection: "row", 
+      flexDirection: "row",
+      gap: Spacing.small,
     },
     button: {
-      flex: 1, 
-      flexDirection: "row", 
+      flex: 1,
+      minHeight: ControlHeight,
+      flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
+      gap: 6,
+      borderRadius: BorderRadius.button,
     },
+
     // upload photo
     outlineButton: {
       backgroundColor: colors.background,
       borderWidth: 1,
       borderColor: colors.outline,
     },
+
     // take photo
     filledButton: {
       backgroundColor: colors.primary,
     },
+
     // text colour for each button is set in the component
-    buttonText: {},
+    buttonText: {
+      fontFamily: Fonts.headingSemiBold,
+      fontSize: FontSizes.secondary,
+    },
+
     // fade buttons when full or saving
     disabled: {
       opacity: 0.5,
     },
+
     // let user know first photo is cover
     hint: {
+      fontFamily: Fonts.body,
+      fontSize: FontSizes.secondary,
       color: colors.secondaryText,
+      lineHeight: 18,
     },
   });
-
