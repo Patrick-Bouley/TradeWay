@@ -128,23 +128,67 @@ export async function getMessages(
   return data ?? [];
 }
 
+
 export async function sendChatMessage(
   conversationId: string,
   senderId: string,
   text: string,
 ): Promise<ChatMessage> {
   const content = text.trim();
-  if (!content || content.length > 500)
-    throw new Error("Invalid message length.");
 
+  if (!content || content.length > 500) {
+    throw new Error("Invalid message length.");
+  }
+
+  // Check the authenticated user before sending.
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    console.error("Chat authentication error:", authError);
+    throw authError;
+  }
+
+  if (!user || user.id !== senderId) {
+    throw new Error("Message sender does not match signed-in user.");
+  }
+
+  console.log("Attempting to send message:", {
+    conversationId,
+    senderId,
+    authenticatedUserId: user.id,
+    messageLength: content.length,
+  });
+
+  // Insert the message into Supabase.
   const { data, error } = await supabase
     .from("messages")
-    .insert({ conversation_id: conversationId, sender_id: senderId, content })
+    .insert({
+      conversation_id: conversationId,
+      sender_id: user.id,
+      content,
+    })
     .select("id,conversation_id,sender_id,content,created_at,read_at")
     .single();
-  if (error) throw error;
+
+  if (error) {
+    console.error("Failed to insert message:", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+
+    throw error;
+  }
+
+  console.log("Message successfully saved:", data.id);
+
   return data;
 }
+
 
 // Only the recipient may change read_at, enforced by column grants and RLS.
 export async function markConversationRead(
