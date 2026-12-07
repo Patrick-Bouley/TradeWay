@@ -128,6 +128,7 @@ export async function getMessages(
   return data ?? [];
 }
 
+// Send a message to an existing conversation.
 export async function sendChatMessage(
   conversationId: string,
   senderId: string,
@@ -135,11 +136,12 @@ export async function sendChatMessage(
 ): Promise<ChatMessage> {
   const content = text.trim();
 
+  // Prevent empty messages or messages over the character limit.
   if (!content || content.length > 500) {
-    throw new Error("Invalid message length.");
+    throw new Error("Message must be between 1 and 500 characters.");
   }
 
-  // Check the authenticated user before sending.
+  // Verify that the sender matches the signed-in user.
   const {
     data: { user },
     error: authError,
@@ -147,21 +149,14 @@ export async function sendChatMessage(
 
   if (authError) {
     console.error("Chat authentication error:", authError);
-    throw authError;
+    throw new Error("Unable to verify your account. Please try again.");
   }
 
   if (!user || user.id !== senderId) {
-    throw new Error("Message sender does not match signed-in user.");
+    throw new Error("You must be signed in to send a message.");
   }
 
-  console.log("Attempting to send message:", {
-    conversationId,
-    senderId,
-    authenticatedUserId: user.id,
-    messageLength: content.length,
-  });
-
-  // Insert the message into Supabase.
+  // Save the message to Supabase.
   const { data, error } = await supabase
     .from("messages")
     .insert({
@@ -169,21 +164,13 @@ export async function sendChatMessage(
       sender_id: user.id,
       content,
     })
-    .select("id,conversation_id,sender_id,content,created_at,read_at")
+    .select("id, conversation_id, sender_id, content, created_at, read_at")
     .single();
 
   if (error) {
-    console.error("Failed to insert message:", {
-      code: error.code,
-      message: error.message,
-      details: error.details,
-      hint: error.hint,
-    });
-
-    throw error;
+    console.error("Unable to send message:", error);
+    throw new Error("Unable to send your message. Please try again.");
   }
-
-  console.log("Message successfully saved:", data.id);
 
   return data;
 }

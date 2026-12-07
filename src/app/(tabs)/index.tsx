@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ChatCard from "@/components/chats/ChatCard";
 import ListingCard from "@/components/listings/ListingCard";
 import {
   BorderRadius,
@@ -22,6 +23,12 @@ import {
 } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import {
+  fetchChatProfiles,
+  listConversations,
+  type ChatProfile,
+  type ChatSummary,
+} from "@/lib/chats";
 import {
   getActiveListings,
   getMyListings,
@@ -40,12 +47,23 @@ export default function Home() {
   const [myListings, setMyListings] = useState<Listing[]>([]);
   const [freshListings, setFreshListings] = useState<Listing[]>([]);
   const [savedCount, setSavedCount] = useState(0);
+  const [recentChats, setRecentChats] = useState<ChatSummary[]>([]);
+  const [chatProfiles, setChatProfiles] = useState<Record<string, ChatProfile>>(
+    {},
+  );
   const [loading, setLoading] = useState(true);
+  const [chatsLoading, setChatsLoading] = useState(true);
 
   // Use the user's local time for the greeting.
   const hour = new Date().getHours();
   const greeting =
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+  // Format chat dates the same way as the Chats tab.
+  const formatChatDate = (iso: string) => {
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString();
+  };
 
   // Reload Home data when the screen becomes active.
   useFocusEffect(
@@ -90,7 +108,38 @@ export default function Home() {
         }
       };
 
+      // Show up to five of the most recently active conversations.
+      const loadRecentChats = async () => {
+        if (!user) {
+          setRecentChats([]);
+          setChatProfiles({});
+          setChatsLoading(false);
+          return;
+        }
+
+        setChatsLoading(true);
+        try {
+          const chats = (await listConversations(user.id)).slice(0, 5);
+          const profiles = await fetchChatProfiles(
+            chats.map((chat) => chat.partner_id),
+          );
+
+          if (!active) return;
+          setRecentChats(chats);
+          setChatProfiles(profiles);
+        } catch (error) {
+          console.log("Error loading recent chats:", error);
+          if (active) {
+            setRecentChats([]);
+            setChatProfiles({});
+          }
+        } finally {
+          if (active) setChatsLoading(false);
+        }
+      };
+
       loadHome();
+      loadRecentChats();
 
       return () => {
         active = false;
@@ -232,7 +281,7 @@ export default function Home() {
           </Text>
         )}
 
-        {/* Recent Chats - waiting for Conversations */}
+        {/* Recent Chats - from Supabase */}
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>Recent chats</Text>
 
@@ -241,16 +290,46 @@ export default function Home() {
           </Pressable>
         </View>
 
-        <View style={styles.chatsPlaceholder}>
-          <Ionicons
-            name="chatbubbles-outline"
-            size={28}
-            color={colors.secondaryText}
-          />
-          <Text style={styles.emptyText}>
-            Your recent conversations will appear here.
-          </Text>
-        </View>
+        {chatsLoading ? (
+          <ActivityIndicator color={colors.primary} />
+        ) : recentChats.length > 0 ? (
+          <View style={styles.recentChatList}>
+            {recentChats.map((chat) => (
+              <ChatCard
+                key={chat.id}
+                user={{
+                  id: chat.partner_id,
+                  displayName: chatProfiles[chat.partner_id]?.displayName,
+                  avatarUrl:
+                    chatProfiles[chat.partner_id]?.avatarUrl ?? undefined,
+                }}
+                lastMessage={chat.last_msg}
+                timestamp={formatChatDate(chat.last_sent_at)}
+                unreadCount={chat.unread}
+                itemTitle={chat.itemTitle}
+                itemPrice={chat.itemPrice}
+                itemImageUrl={chat.itemImageUrl}
+                onPress={() =>
+                  router.push({
+                    pathname: "/chats/[id]",
+                    params: { id: chat.id },
+                  })
+                }
+              />
+            ))}
+          </View>
+        ) : (
+          <View style={styles.chatsPlaceholder}>
+            <Ionicons
+              name="chatbubbles-outline"
+              size={28}
+              color={colors.secondaryText}
+            />
+            <Text style={styles.emptyText}>
+              Your recent conversations will appear here.
+            </Text>
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -378,6 +457,9 @@ const createStyles = (colors: typeof Colors.light) =>
     },
     freshCard: {
       width: 165,
+    },
+    recentChatList: {
+      gap: Spacing.small,
     },
     chatsPlaceholder: {
       backgroundColor: colors.surface,
