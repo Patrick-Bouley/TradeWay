@@ -23,6 +23,7 @@ import {
 } from "@/constants/theme";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import { makeChatId } from "@/lib/chats";
 import { getListing } from "@/lib/listings";
 import type { Listing } from "@/types/listing";
 
@@ -121,6 +122,26 @@ export default function ListingDetails() {
     } finally {
       setSavingBookmark(false);
     }
+  };
+
+  // Open a conversation with the owner of this listing.
+  const handleContactSeller = () => {
+    if (!session?.user.id || !listing) {
+      Alert.alert("Unable to open chat", "Please sign in first.");
+      return;
+    }
+
+    const userId = session.user.id;
+    const sellerId = listing.seller_id;
+
+    // Users should not start conversations with themselves.
+    if (userId === sellerId) return;
+
+    // Create the chat ID using both users' UUIDs.
+    const chatId = makeChatId(userId, sellerId);
+
+    // Open the chat detail screen.
+    router.push(`/chats/${chatId}`);
   };
 
   if (loading) {
@@ -267,10 +288,7 @@ export default function ListingDetails() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            // TODO: open or create the chat with the seller (Jinglin's Chats screen)
-            onPress={() =>
-              Alert.alert("Coming soon", "Messaging will be connected later.")
-            }
+            onPress={handleContactSeller}
             style={[styles.button, { backgroundColor: colors.primary }]}
           >
             <Text style={[styles.buttonText, { color: colors.onPrimary }]}>

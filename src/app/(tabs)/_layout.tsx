@@ -71,6 +71,7 @@ export default function TabLayout() {
         name="chats"
         options={{
           title: "Chats",
+          headerShown: false, // the Chats screen draws its own header
           tabBarIcon: ({ focused }) => (
             <Ionicons
               name="chatbubbles"
